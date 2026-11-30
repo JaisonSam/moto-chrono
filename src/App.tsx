@@ -139,6 +139,10 @@ export function App() {
                   overlayRefLap={liveOverlayRefLap}
                   corners={liveMapCorners}
                   onDropStartFinish={session.dropStartFinishHere}
+                  onPlaceGate={session.placeGateAt}
+                  onRotateGate={session.rotateGate}
+                  onDeleteGate={session.deleteGate}
+                  onResetGates={session.resetGatesToDefault}
                 />
               </div>
             ) : null}

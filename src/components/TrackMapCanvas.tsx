@@ -1,7 +1,28 @@
-import { Crosshair, Globe, Layers, Palette } from 'lucide-react';
+import {
+  Check,
+  Crosshair,
+  Flag,
+  Globe,
+  Layers,
+  LocateFixed,
+  Maximize2,
+  Minus,
+  Palette,
+  Play,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Trash2,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { GatePlacementTool } from '../engine/gatePlacement';
 import { gateEndpointsLocal, localToLatLon } from '../engine/geo';
-import { computeSatelliteViewport, getSatelliteTileImage } from '../engine/mapTiles';
+import {
+  computeSatelliteViewport,
+  getSatelliteTileImage,
+  type SatelliteViewport,
+  type ViewportOverride,
+} from '../engine/mapTiles';
 import type { BreadcrumbPoint } from '../hooks/useTelemetrySession';
 import type {
   GhostPosition,
@@ -30,6 +51,10 @@ interface TrackMapCanvasProps {
   defaultDualLines?: boolean;
   title?: string;
   onDropStartFinish?: () => void;
+  onPlaceGate?: (kind: GatePlacementTool, lat: number, lon: number) => string;
+  onRotateGate?: (gateId: string, deltaDeg: number) => void;
+  onDeleteGate?: (gateId: string) => void;
+  onResetGates?: () => void;
 }
 
 function speedToColor(speedKmh: number): string {
@@ -97,14 +122,46 @@ export function TrackMapCanvas({
   defaultDualLines = false,
   title = 'Track Map',
   onDropStartFinish,
+  onPlaceGate,
+  onRotateGate,
+  onDeleteGate,
+  onResetGates,
 }: TrackMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastViewportRef = useRef<SatelliteViewport | null>(null);
+
   const [colorMode, setColorMode] = useState<MapColorMode>('speed');
   const [mapLayer, setMapLayer] = useState<MapLayerMode>('satellite');
   const [showDualLines, setShowDualLines] = useState(defaultDualLines);
   const [tileTick, setTileTick] = useState(0);
   const [size, setSize] = useState({ width: 420, height: 320 });
+
+  // Interactive pan/zoom & gate placement state
+  const [manualView, setManualView] = useState<ViewportOverride | null>(null);
+  const [gateEditorOpen, setGateEditorOpen] = useState(false);
+  const [activeTool, setActiveTool] = useState<GatePlacementTool | null>(null);
+  const [selectedGateId, setSelectedGateId] = useState<string | null>(null);
+  const [hoverPx, setHoverPx] = useState<{ px: number; py: number } | null>(null);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    moved: boolean;
+    startCenterLat: number;
+    startCenterLon: number;
+    startZoom: number;
+  } | null>(null);
+
+  // Reset manual pan/zoom when switching tracks
+  useEffect(() => {
+    setManualView(null);
+    setSelectedGateId(null);
+    setActiveTool(null);
+    setStatusNote(null);
+  }, [track.id]);
 
   const redrawPendingRef = useRef(false);
   const scheduleRedraw = useCallback(() => {
@@ -129,6 +186,31 @@ export function TrackMapCanvas({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
+  }, []);
+
+  // Non-passive mouse-wheel zoom on canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const handleWheel = (e: WheelEvent) => {
+      const vp = lastViewportRef.current;
+      if (!vp) return;
+      e.preventDefault();
+      const deltaZoom = e.deltaY < 0 ? 0.6 : -0.6;
+      setManualView((prev) => {
+        const base = prev ?? {
+          centerLat: vp.centerLat,
+          centerLon: vp.centerLon,
+          zoom: vp.idealZoom,
+        };
+        return {
+          ...base,
+          zoom: Math.max(10.5, Math.min(18.8, base.zoom + deltaZoom)),
+        };
+      });
+    };
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleWheel);
   }, []);
 
   useEffect(() => {
@@ -193,7 +275,16 @@ export function TrackMapCanvas({
       }
     };
 
-    if (boundsCoords.length === 0) {
+    const satViewport = computeSatelliteViewport(
+      boundsCoords,
+      size.width,
+      size.height,
+      28,
+      manualView,
+    );
+    lastViewportRef.current = satViewport;
+
+    if (!satViewport) {
       drawGrid();
       ctx.fillStyle = '#64748B';
       ctx.font = '600 13px Inter, system-ui, sans-serif';
@@ -202,13 +293,7 @@ export function TrackMapCanvas({
       return;
     }
 
-    const satViewport = computeSatelliteViewport(boundsCoords, size.width, size.height, 28);
-    if (!satViewport) {
-      drawGrid();
-      return;
-    }
-
-    // 1. Render Satellite Imagery (with dark grid underneath while loading / offline)
+    // 1. Satellite tiles + grid fallback
     drawGrid();
     let loadedTileCount = 0;
 
@@ -221,7 +306,6 @@ export function TrackMapCanvas({
         }
       }
       if (loadedTileCount > 0) {
-        // Subtle dark scrim so telemetry speed/lean traces & gates maintain strong contrast
         ctx.fillStyle = 'rgba(8, 10, 13, 0.28)';
         ctx.fillRect(0, 0, size.width, size.height);
       }
@@ -229,7 +313,7 @@ export function TrackMapCanvas({
 
     const toPx = satViewport.toPx;
 
-    // 2. Track Base Ribbon (subtle guide on satellite; full ribbon on dark grid)
+    // 2. Track Base Ribbon
     if (track.centerline.length >= 2) {
       ctx.save();
       ctx.lineJoin = 'round';
@@ -258,7 +342,7 @@ export function TrackMapCanvas({
       ctx.restore();
     }
 
-    // 3. Dual-Lap Racing Line Overlay (Reference Lap + Compare/Live Trail)
+    // 3. Dual-Lap Racing Line Overlay
     if ((showDualLines || defaultDualLines) && refTrace.length >= 2) {
       ctx.save();
       ctx.beginPath();
@@ -280,7 +364,7 @@ export function TrackMapCanvas({
       drawColoredTrace(ctx, trail, toPx, colorMode, 3.8);
     }
 
-    // 4. Timing Gates (S/F Checkered + Sectors)
+    // 4. Timing Gates (Distinct Start, Finish, S/F, and Sector styling + direction arrows)
     for (const gate of track.gates) {
       const ep = gateEndpointsLocal(gate, originLat, originLon);
       const aLL = localToLatLon(ep.a.x, ep.a.y, originLat, originLon);
@@ -289,10 +373,51 @@ export function TrackMapCanvas({
       const pb = toPx(bLL.lat, bLL.lon);
       const pc = toPx(gate.lat, gate.lon);
 
-      const isStartFinish = gate.type === 'start_finish' || gate.type === 'finish';
+      const isSeparateStart = gate.type === 'start_finish' && track.mode === 'point_to_point';
+      const isCombinedSf = gate.type === 'start_finish' && track.mode === 'circuit';
+      const isFinish = gate.type === 'finish';
+      const isSelected = selectedGateId === gate.id;
+
       ctx.save();
-      if (isStartFinish) {
-        // High-contrast checkered S/F bar
+
+      if (isSelected) {
+        ctx.beginPath();
+        ctx.arc(pc.px, pc.py, 15, 0, Math.PI * 2);
+        ctx.strokeStyle = '#FBBF24';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      if (isSeparateStart) {
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#064E3B';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = 3.4;
+        ctx.stroke();
+      } else if (isFinish) {
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#881337';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#F43F5E';
+        ctx.lineWidth = 3.4;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+      } else if (isCombinedSf) {
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
@@ -317,17 +442,41 @@ export function TrackMapCanvas({
         ctx.stroke();
       }
 
-      ctx.fillStyle = isStartFinish ? '#F59E0B' : '#38BDF8';
+      // Forward crossing direction arrow indicator
+      const rad = (gate.bearingDeg * Math.PI) / 180;
+      const ax = Math.sin(rad);
+      const ay = -Math.cos(rad);
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(pc.px, pc.py);
+      ctx.lineTo(pc.px + ax * 13, pc.py + ay * 13);
+      ctx.strokeStyle = isSeparateStart
+        ? '#34D399'
+        : isFinish
+          ? '#FB7185'
+          : isCombinedSf
+            ? '#FBBF24'
+            : '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = isSeparateStart
+        ? '#34D399'
+        : isFinish
+          ? '#FB7185'
+          : isCombinedSf
+            ? '#F59E0B'
+            : '#38BDF8';
       ctx.strokeStyle = '#080A0D';
       ctx.lineWidth = 3;
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.strokeText(gate.label, pc.px, pc.py - 10);
-      ctx.fillText(gate.label, pc.px, pc.py - 10);
+      ctx.strokeText(gate.label, pc.px, pc.py - 12);
+      ctx.fillText(gate.label, pc.px, pc.py - 12);
       ctx.restore();
     }
 
-    // 5. Auto-detected Corner Apex Markers (T1, T2, ...)
+    // 5. Auto-detected Corner Apex Markers
     if (corners && corners.length > 0) {
       corners.forEach((c) => {
         const pt = toPx(c.apexLat, c.apexLon);
@@ -367,7 +516,7 @@ export function TrackMapCanvas({
       ctx.restore();
     }
 
-    // 7. Live Rider Marker + Heading Arrow
+    // 7. Live Rider Marker
     if (sample && cmpTrace.length === 0) {
       const rp = toPx(sample.lat, sample.lon);
       const headingRad = (sample.bearingDeg * Math.PI) / 180;
@@ -394,6 +543,28 @@ export function TrackMapCanvas({
       ctx.stroke();
       ctx.restore();
     }
+
+    // 8. Placement Crosshair Hover Preview
+    if (activeTool && hoverPx) {
+      ctx.save();
+      ctx.strokeStyle =
+        activeTool === 'start'
+          ? '#10B981'
+          : activeTool === 'finish'
+            ? '#F43F5E'
+            : activeTool === 'start_finish'
+              ? '#F59E0B'
+              : '#38BDF8';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hoverPx.px - 18, hoverPx.py);
+      ctx.lineTo(hoverPx.px + 18, hoverPx.py);
+      ctx.moveTo(hoverPx.px, hoverPx.py - 18);
+      ctx.lineTo(hoverPx.px, hoverPx.py + 18);
+      ctx.stroke();
+      ctx.restore();
+    }
   }, [
     track,
     sample,
@@ -406,6 +577,10 @@ export function TrackMapCanvas({
     defaultDualLines,
     colorMode,
     mapLayer,
+    manualView,
+    selectedGateId,
+    activeTool,
+    hoverPx,
     tileTick,
     scheduleRedraw,
     size,
@@ -414,6 +589,133 @@ export function TrackMapCanvas({
   const cycleColorMode = () => {
     setColorMode((prev) => (prev === 'speed' ? 'lean' : prev === 'lean' ? 'sector' : 'speed'));
   };
+
+  const adjustZoom = (delta: number) => {
+    const vp = lastViewportRef.current;
+    if (!vp) return;
+    setManualView((prev) => {
+      const base = prev ?? {
+        centerLat: vp.centerLat,
+        centerLon: vp.centerLon,
+        zoom: vp.idealZoom,
+      };
+      return {
+        ...base,
+        zoom: Math.max(10.5, Math.min(18.8, base.zoom + delta)),
+      };
+    });
+  };
+
+  const centerOnMyGps = () => {
+    if (!('geolocation' in navigator)) {
+      setStatusNote('Browser Geolocation unavailable.');
+      return;
+    }
+    setStatusNote('Centering map on your GPS…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setManualView({
+          centerLat: pos.coords.latitude,
+          centerLon: pos.coords.longitude,
+          zoom: 16.5,
+        });
+        setStatusNote(null);
+      },
+      (err) => setStatusNote(`GPS error: ${err.message}`),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+    );
+  };
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const vp = lastViewportRef.current;
+    if (!vp) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      startCenterLat: manualView?.centerLat ?? vp.centerLat,
+      startCenterLon: manualView?.centerLon ?? vp.centerLon,
+      startZoom: manualView?.zoom ?? vp.idealZoom,
+    };
+  };
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    if (activeTool) {
+      setHoverPx({ px, py });
+    }
+
+    const drag = dragRef.current;
+    if (!drag || !drag.active) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (Math.hypot(dx, dy) > 5) {
+      drag.moved = true;
+    }
+
+    if (drag.moved && !activeTool) {
+      const tempVp = computeSatelliteViewport([], size.width, size.height, 28, {
+        centerLat: drag.startCenterLat,
+        centerLon: drag.startCenterLon,
+        zoom: drag.startZoom,
+      });
+      if (tempVp) {
+        const nextCenter = tempVp.toLatLon(size.width / 2 - dx, size.height / 2 - dy);
+        setManualView({
+          centerLat: nextCenter.lat,
+          centerLon: nextCenter.lon,
+          zoom: drag.startZoom,
+        });
+      }
+    }
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || drag.moved) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const vp = lastViewportRef.current;
+    if (!vp) return;
+
+    if (activeTool && onPlaceGate) {
+      const { lat, lon } = vp.toLatLon(px, py);
+      const hadFinish = track.gates.some((g) => g.type === 'finish');
+      const placedId = onPlaceGate(activeTool, lat, lon);
+      setSelectedGateId(placedId);
+
+      // Smooth RaceChrono workflow: after setting Start without a Finish yet, auto-ready Finish tool
+      if (activeTool === 'start' && !hadFinish) {
+        setActiveTool('finish');
+        setStatusNote('START placed! Now tap the map to place FINISH (or click Done).');
+      } else {
+        setActiveTool(null);
+        setStatusNote(null);
+      }
+      return;
+    }
+
+    // If Gate Editor is open and user clicked near an existing gate, select it for rotate/delete
+    if (gateEditorOpen) {
+      for (const g of track.gates) {
+        const gp = vp.toPx(g.lat, g.lon);
+        if (Math.hypot(gp.px - px, gp.py - py) <= 18) {
+          setSelectedGateId(g.id);
+          return;
+        }
+      }
+    }
+  };
+
+  const selectedGate = track.gates.find((g) => g.id === selectedGateId) ?? null;
 
   return (
     <section
@@ -472,13 +774,32 @@ export function TrackMapCanvas({
             <span className="capitalize">{colorMode}</span>
           </button>
 
-          {onDropStartFinish ? (
+          {onPlaceGate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setGateEditorOpen((prev) => !prev);
+                if (gateEditorOpen) {
+                  setActiveTool(null);
+                  setStatusNote(null);
+                }
+              }}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                gateEditorOpen
+                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                  : 'border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+              }`}
+              title="Place separate Start, Finish, S/F, or Sector gates directly on the map"
+            >
+              <Flag className="h-3 w-3" />
+              <span>{gateEditorOpen ? 'Done Gates' : 'Edit Gates'}</span>
+            </button>
+          ) : onDropStartFinish ? (
             <button
               type="button"
               onClick={onDropStartFinish}
               disabled={!sample}
               className="flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-              title="Set Start/Finish line at current GNSS position"
             >
               <Crosshair className="h-3 w-3" />
               <span>Drop S/F</span>
@@ -487,12 +808,243 @@ export function TrackMapCanvas({
         </div>
       </div>
 
+      {/* Interactive Gate Editor Bar */}
+      {gateEditorOpen && onPlaceGate ? (
+        <div className="space-y-1.5 border-b border-slate-800/80 bg-slate-950/90 px-3 py-2 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool(activeTool === 'start' ? null : 'start');
+                  setStatusNote('Tap anywhere on the map to place START gate.');
+                }}
+                className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
+                  activeTool === 'start'
+                    ? 'border-emerald-400 bg-emerald-500 text-slate-950'
+                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                }`}
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>+ Start</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool(activeTool === 'finish' ? null : 'finish');
+                  setStatusNote('Tap anywhere on the map to place FINISH gate.');
+                }}
+                className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
+                  activeTool === 'finish'
+                    ? 'border-rose-400 bg-rose-500 text-white'
+                    : 'border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                }`}
+              >
+                <Flag className="h-3 w-3" />
+                <span>+ Finish</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool(activeTool === 'start_finish' ? null : 'start_finish');
+                  setStatusNote('Tap map to place combined S/F circuit gate.');
+                }}
+                className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
+                  activeTool === 'start_finish'
+                    ? 'border-amber-400 bg-amber-500 text-slate-950'
+                    : 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                }`}
+              >
+                <Crosshair className="h-3 w-3" />
+                <span>+ S/F</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTool(activeTool === 'sector' ? null : 'sector');
+                  setStatusNote('Tap map to add a Sector split line.');
+                }}
+                className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
+                  activeTool === 'sector'
+                    ? 'border-sky-400 bg-sky-500 text-slate-950'
+                    : 'border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                }`}
+              >
+                <Plus className="h-3 w-3" />
+                <span>Sector</span>
+              </button>
+
+              {activeTool && sample ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const placedId = onPlaceGate(activeTool, sample.lat, sample.lon);
+                    setSelectedGateId(placedId);
+                    setActiveTool(null);
+                    setStatusNote(null);
+                  }}
+                  className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1 font-semibold text-white hover:bg-slate-700"
+                >
+                  Drop at GPS
+                </button>
+              ) : null}
+            </div>
+
+            {onResetGates ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetGates();
+                  setSelectedGateId(null);
+                  setActiveTool(null);
+                  setStatusNote(null);
+                }}
+                className="rounded-md border border-slate-700 px-2 py-1 text-[10px] font-semibold text-slate-400 hover:border-slate-500 hover:text-slate-200"
+              >
+                Reset Gates
+              </button>
+            ) : null}
+          </div>
+
+          {/* Gate Pills & Rotate / Delete Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
+              {track.gates.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setSelectedGateId(g.id === selectedGateId ? null : g.id)}
+                  className={`tabular-telemetry rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                    selectedGateId === g.id
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {g.label} ({Math.round(g.bearingDeg)}°)
+                </button>
+              ))}
+            </div>
+
+            {selectedGate && onRotateGate && onDeleteGate ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onRotateGate(selectedGate.id, -15)}
+                  className="flex items-center gap-0.5 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-slate-500"
+                  title="Rotate gate -15°"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" /> 15°
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRotateGate(selectedGate.id, 15)}
+                  className="flex items-center gap-0.5 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-slate-500"
+                  title="Rotate gate +15°"
+                >
+                  <RotateCw className="h-2.5 w-2.5" /> 15°
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRotateGate(selectedGate.id, 180)}
+                  className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-slate-500"
+                  title="Flip direction 180°"
+                >
+                  Flip
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteGate(selectedGate.id);
+                    setSelectedGateId(null);
+                  }}
+                  className="rounded border border-rose-500/40 bg-rose-500/15 p-1 text-rose-300 hover:bg-rose-500/25"
+                  title={`Remove ${selectedGate.label}`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {/* Canvas Viewport */}
-      <div ref={containerRef} className="relative min-h-[210px] w-full flex-1 bg-[#070A0F]">
-        <canvas ref={canvasRef} className="block h-full w-full" />
+      <div ref={containerRef} className="relative min-h-[220px] w-full flex-1 bg-[#070A0F]">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerLeave={() => setHoverPx(null)}
+          className={`block h-full w-full touch-none ${
+            activeTool ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+          }`}
+        />
+
+        {/* Active Placement Instruction Pill */}
+        {activeTool || statusNote ? (
+          <div className="absolute top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-500/50 bg-slate-950/90 px-3 py-1 text-[11px] font-semibold text-amber-200 shadow-lg backdrop-blur-sm">
+            <span>{statusNote || `Tap map to place ${activeTool?.toUpperCase()}`}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool(null);
+                setStatusNote(null);
+              }}
+              className="inline-flex items-center gap-0.5 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-white hover:bg-slate-700"
+            >
+              <Check className="h-2.5 w-2.5" /> Cancel
+            </button>
+          </div>
+        ) : null}
+
+        {/* Zoom / Pan Reset / My GPS Map Controls */}
+        <div className="absolute top-2.5 right-2.5 flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => adjustZoom(0.7)}
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/85 text-slate-200 backdrop-blur-xs hover:border-slate-500"
+            title="Zoom in"
+            aria-label="Zoom in"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => adjustZoom(-0.7)}
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/85 text-slate-200 backdrop-blur-xs hover:border-slate-500"
+            title="Zoom out"
+            aria-label="Zoom out"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          {manualView ? (
+            <button
+              type="button"
+              onClick={() => setManualView(null)}
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-amber-500/50 bg-slate-950/85 text-amber-300 backdrop-blur-xs hover:border-amber-400"
+              title="Fit track to screen"
+              aria-label="Fit track"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={centerOnMyGps}
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/85 text-emerald-300 backdrop-blur-xs hover:border-emerald-500/60"
+            title="Center map on my current GPS location"
+            aria-label="Center map on GPS"
+          >
+            <LocateFixed className="h-3.5 w-3.5" />
+          </button>
+        </div>
 
         {/* Bottom Legend Overlay */}
-        <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-3 rounded-md bg-slate-950/80 px-2 py-1 text-[10px] font-medium text-slate-300 backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-2.5 rounded-md bg-slate-950/80 px-2 py-1 text-[10px] font-medium text-slate-300 backdrop-blur-sm">
           {overlayCompareLap ? (
             <span className="flex items-center gap-1">
               <span className="h-0.5 w-3 bg-amber-400" /> Compare L{overlayCompareLap.lapNumber}
@@ -509,12 +1061,23 @@ export function TrackMapCanvas({
             </span>
           ) : (
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-fuchsia-400" /> Ghost Best
+              <span className="h-2 w-2 rounded-full bg-fuchsia-400" /> Ghost
             </span>
           )}
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3 bg-white" /> S/F
-          </span>
+          {track.mode === 'point_to_point' ? (
+            <>
+              <span className="flex items-center gap-1">
+                <span className="h-0.5 w-3 bg-emerald-400" /> Start
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="h-0.5 w-3 bg-rose-400" /> Finish
+              </span>
+            </>
+          ) : (
+            <span className="flex items-center gap-1">
+              <span className="h-0.5 w-3 bg-white" /> S/F
+            </span>
+          )}
           {corners && corners.length > 0 ? (
             <span className="flex items-center gap-1">
               <span className="h-2 w-2 rounded-full border border-amber-400 bg-slate-900" /> Corners

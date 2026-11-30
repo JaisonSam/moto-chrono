@@ -43,6 +43,12 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.getByText('MotoChrono')).toBeTruthy();
     expect(screen.getByText('START SESSION')).toBeTruthy();
 
+    // Open interactive map Gate Editor and verify separate Start & Finish controls
+    fireEvent.click(screen.getByText('Edit Gates'));
+    expect(screen.getByText('+ Start')).toBeTruthy();
+    expect(screen.getByText('+ Finish')).toBeTruthy();
+    fireEvent.click(screen.getByText('Done Gates'));
+
     // Switch to Progress tab and load 4-lap demo
     fireEvent.click(screen.getByTitle('Rider Progression Quickview Dashboard'));
     fireEvent.click(screen.getByText('Load 4-Lap Demo Session'));

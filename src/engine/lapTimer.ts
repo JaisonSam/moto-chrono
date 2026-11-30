@@ -84,9 +84,15 @@ export class LapTimerEngine {
     this.lastRefHintIdx = undefined;
   }
 
-  public updateTrackGatesOnly(gates: TimingGate[], originLat?: number, originLon?: number): void {
+  public updateTrackGatesOnly(
+    gates: TimingGate[],
+    originLat?: number,
+    originLon?: number,
+    mode?: 'circuit' | 'point_to_point',
+  ): void {
     this.track = {
       ...this.track,
+      mode: mode ?? this.track.mode,
       originLat: originLat ?? this.track.originLat,
       originLon: originLon ?? this.track.originLon,
       gates,

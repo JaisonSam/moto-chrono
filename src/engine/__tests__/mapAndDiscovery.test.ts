@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  applyGatePlacementToTrack,
+  removeTrackGate,
+  rotateTrackGate,
+} from '../gatePlacement';
+import { LapTimerEngine } from '../lapTimer';
 import { buildEsriSatelliteUrl, computeSatelliteViewport } from '../mapTiles';
 import {
   classifyTrackSuitability,
@@ -79,5 +85,86 @@ describe('nearby racetrack discovery', () => {
     expect(res.liveOsmUsed).toBe(true);
     expect(res.candidates.some((c) => c.name === 'Red Riders Karting Track')).toBe(true);
     expect(res.candidates.some((c) => c.name.includes('Mysore Race Club'))).toBe(false);
+  });
+});
+
+describe('map inverse projection & separate start/finish placement', () => {
+  it('round-trips screen pixel coordinates back to lat/lon accurately', () => {
+    const aruani = BUILTIN_TRACKS.find((t) => t.id === 'aruani-grid')!;
+    const vp = computeSatelliteViewport(aruani.centerline, 440, 340, 28)!;
+    const pt = vp.toPx(aruani.originLat, aruani.originLon);
+    const roundTrip = vp.toLatLon(pt.px, pt.py);
+    expect(roundTrip.lat).toBeCloseTo(aruani.originLat, 6);
+    expect(roundTrip.lon).toBeCloseTo(aruani.originLon, 6);
+  });
+
+  it('places separate Start and Finish gates, updates bearing, and times a sprint run', () => {
+    const openRoad = BUILTIN_TRACKS.find((t) => t.id === 'custom-open-road')!;
+    // Place START at (12.9000, 77.7000) and FINISH ~500m North at (12.9045, 77.7000)
+    const step1 = applyGatePlacementToTrack({
+      track: openRoad,
+      kind: 'start',
+      lat: 12.9,
+      lon: 77.7,
+      gateWidthMeters: 24,
+    });
+    expect(step1.updatedTrack.gates.length).toBe(1);
+    expect(step1.updatedTrack.mode).toBe('circuit');
+
+    const step2 = applyGatePlacementToTrack({
+      track: step1.updatedTrack,
+      kind: 'finish',
+      lat: 12.9045,
+      lon: 77.7,
+      gateWidthMeters: 24,
+    });
+    expect(step2.updatedTrack.mode).toBe('point_to_point');
+    expect(step2.updatedTrack.gates.map((g) => g.label)).toEqual(['START', 'FIN']);
+    // Bearing due North ~0 deg
+    expect(step2.updatedTrack.gates[0].bearingDeg).toBeCloseTo(0, 0);
+    expect(step2.updatedTrack.gates[1].bearingDeg).toBeCloseTo(0, 0);
+
+    // Feed GPS samples riding North across START then across FIN
+    const engine = new LapTimerEngine(step2.updatedTrack);
+    const baseSample = {
+      speedKmh: 65,
+      bearingDeg: 0,
+      leanDeg: 0,
+      latG: 0,
+      longG: 0,
+      elevationM: 900,
+      accuracyM: 1,
+      satellites: 12,
+      gnssHz: 10,
+      imuHz: 1000,
+    };
+
+    engine.ingestSample({ ...baseSample, timestampMs: 1000, lat: 12.8995, lon: 77.7 });
+    const afterStart = engine.ingestSample({
+      ...baseSample,
+      timestampMs: 7000,
+      lat: 12.9005,
+      lon: 77.7,
+    });
+    expect(afterStart.isArmed).toBe(true);
+    expect(afterStart.currentLapNumber).toBe(1);
+
+    engine.ingestSample({ ...baseSample, timestampMs: 28000, lat: 12.904, lon: 77.7 });
+    const afterFinish = engine.ingestSample({
+      ...baseSample,
+      timestampMs: 34000,
+      lat: 12.905,
+      lon: 77.7,
+    });
+    expect(afterFinish.isArmed).toBe(false);
+    expect(afterFinish.laps.length).toBe(1);
+    expect(afterFinish.laps[0].lapTimeMs).toBeGreaterThan(20000);
+
+    // Rotate & remove Finish -> cleanly reverts to circuit S/F
+    const rotated = rotateTrackGate(step2.updatedTrack, 'fin', 15);
+    expect(rotated.gates[1].bearingDeg).toBeCloseTo(15, 0);
+    const reverted = removeTrackGate(rotated, 'fin');
+    expect(reverted.mode).toBe('circuit');
+    expect(reverted.gates.map((g) => g.label)).toEqual(['S/F']);
   });
 });

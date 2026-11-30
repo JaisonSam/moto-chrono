@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bearingDegBetween, haversineMeters } from '../engine/geo';
+import {
+  applyGatePlacementToTrack,
+  removeTrackGate,
+  rotateTrackGate,
+  type GatePlacementTool,
+} from '../engine/gatePlacement';
 import { LapTimerEngine } from '../engine/lapTimer';
 import { findBestSavedLapForTrack } from '../engine/progression';
 import { MotorcycleSimulator } from '../engine/simulator';
@@ -22,6 +28,63 @@ import type {
 } from '../types/telemetry';
 
 const STORAGE_KEY = 'moto_chrono_sessions_v1';
+const GATE_OVERRIDES_KEY = 'moto_chrono_gate_overrides_v1';
+
+interface GateOverrideRecord {
+  mode: 'circuit' | 'point_to_point';
+  gates: TimingGate[];
+  originLat: number;
+  originLon: number;
+}
+
+function loadGateOverrides(): Record<string, GateOverrideRecord> {
+  try {
+    const raw = localStorage.getItem(GATE_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, GateOverrideRecord>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveGateOverride(track: TrackDefinition): void {
+  try {
+    const overrides = loadGateOverrides();
+    overrides[track.id] = {
+      mode: track.mode,
+      gates: track.gates,
+      originLat: track.originLat,
+      originLon: track.originLon,
+    };
+    localStorage.setItem(GATE_OVERRIDES_KEY, JSON.stringify(overrides));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function clearGateOverride(trackId: string): void {
+  try {
+    const overrides = loadGateOverrides();
+    delete overrides[trackId];
+    localStorage.setItem(GATE_OVERRIDES_KEY, JSON.stringify(overrides));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function applyGateOverrideIfPresent(track: TrackDefinition): TrackDefinition {
+  const overrides = loadGateOverrides();
+  const ov = overrides[track.id];
+  if (!ov || !Array.isArray(ov.gates)) return track;
+  return {
+    ...track,
+    mode: ov.mode ?? track.mode,
+    originLat: typeof ov.originLat === 'number' ? ov.originLat : track.originLat,
+    originLon: typeof ov.originLon === 'number' ? ov.originLon : track.originLon,
+    gates: ov.gates,
+  };
+}
 
 export interface GTrailPoint {
   latG: number;
@@ -71,7 +134,7 @@ function persistSavedSessions(sessions: SavedSessionSummary[]): void {
 export function useTelemetrySession() {
   const [gateWidthMeters, setGateWidthMeters] = useState(22);
   const [selectedTrack, setSelectedTrack] = useState<TrackDefinition>(() =>
-    cloneTrackWithGateWidth(BUILTIN_TRACKS[0], 22),
+    applyGateOverrideIfPresent(cloneTrackWithGateWidth(BUILTIN_TRACKS[0], 22)),
   );
   const [source, setSource] = useState<SensorSource>('sim');
   const [recordingState, setRecordingState] = useState<RecordingState>('idle');
@@ -136,7 +199,7 @@ export function useTelemetrySession() {
   const activateTrack = useCallback(
     (track: TrackDefinition, customWidth?: number) => {
       const width = customWidth ?? gateWidthMeters;
-      const configured = cloneTrackWithGateWidth(track, width);
+      const configured = applyGateOverrideIfPresent(cloneTrackWithGateWidth(track, width));
       setSelectedTrack(configured);
       simRef.current.setTrack(configured);
       engineRef.current.setTrack(configured);
@@ -172,50 +235,102 @@ export function useTelemetrySession() {
   );
 
   const removeCustomTrack = useCallback((trackId: string) => {
+    clearGateOverride(trackId);
     setCustomTracks(deleteCustomTrackFromStorage(trackId));
   }, []);
+
+  const syncTrackGates = useCallback(
+    (nextTrack: TrackDefinition, persistOverride = true) => {
+      engineRef.current.updateTrackGatesOnly(
+        nextTrack.gates,
+        nextTrack.originLat,
+        nextTrack.originLon,
+        nextTrack.mode,
+      );
+      if (recordingState === 'idle') {
+        simRef.current.setTrack(nextTrack);
+      }
+      if (persistOverride) {
+        saveGateOverride(nextTrack);
+      }
+      setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
+    },
+    [recordingState],
+  );
 
   const updateGateWidth = useCallback(
     (widthMeters: number) => {
       setGateWidthMeters(widthMeters);
       setSelectedTrack((prev) => {
         const updated = cloneTrackWithGateWidth(prev, widthMeters);
-        engineRef.current.updateTrackGatesOnly(updated.gates);
+        syncTrackGates(updated);
         return updated;
       });
     },
-    [],
+    [syncTrackGates],
   );
 
-  const dropStartFinishHere = useCallback(() => {
-    const refSample = currentSample;
-    if (!refSample) return;
-    const gate: TimingGate = {
-      id: 'sf',
-      label: 'S/F',
-      type: 'start_finish',
-      lat: refSample.lat,
-      lon: refSample.lon,
-      bearingDeg: refSample.bearingDeg,
-      widthMeters: gateWidthMeters,
-    };
+  const placeGateAt = useCallback(
+    (kind: GatePlacementTool, lat: number, lon: number, fallbackBearingDeg?: number) => {
+      let placedId = 'sf';
+      setSelectedTrack((prev) => {
+        const { updatedTrack, placedGateId } = applyGatePlacementToTrack({
+          track: prev,
+          kind,
+          lat,
+          lon,
+          gateWidthMeters,
+          trail,
+          fallbackBearingDeg: fallbackBearingDeg ?? currentSample?.bearingDeg ?? 0,
+        });
+        placedId = placedGateId;
+        syncTrackGates(updatedTrack);
+        return updatedTrack;
+      });
+      return placedId;
+    },
+    [gateWidthMeters, trail, currentSample?.bearingDeg, syncTrackGates],
+  );
+
+  const rotateGate = useCallback(
+    (gateId: string, deltaDeg: number) => {
+      setSelectedTrack((prev) => {
+        const updated = rotateTrackGate(prev, gateId, deltaDeg);
+        syncTrackGates(updated);
+        return updated;
+      });
+    },
+    [syncTrackGates],
+  );
+
+  const deleteGate = useCallback(
+    (gateId: string) => {
+      setSelectedTrack((prev) => {
+        const updated = removeTrackGate(prev, gateId);
+        syncTrackGates(updated);
+        return updated;
+      });
+    },
+    [syncTrackGates],
+  );
+
+  const resetGatesToDefault = useCallback(() => {
     setSelectedTrack((prev) => {
-      const others = prev.gates.filter((g) => g.type !== 'start_finish');
-      const nextGates = [gate, ...others];
-      const nextTrack: TrackDefinition = {
-        ...prev,
-        originLat: prev.centerline.length === 0 ? refSample.lat : prev.originLat,
-        originLon: prev.centerline.length === 0 ? refSample.lon : prev.originLon,
-        gates: nextGates,
-      };
-      engineRef.current.updateTrackGatesOnly(
-        nextGates,
-        nextTrack.originLat,
-        nextTrack.originLon,
-      );
-      return nextTrack;
+      clearGateOverride(prev.id);
+      const base =
+        customTracks.find((t) => t.id === prev.id) ??
+        BUILTIN_TRACKS.find((t) => t.id === prev.id) ??
+        prev;
+      const restored = cloneTrackWithGateWidth(base, gateWidthMeters);
+      syncTrackGates(restored, false);
+      return restored;
     });
-  }, [currentSample, gateWidthMeters]);
+  }, [customTracks, gateWidthMeters, syncTrackGates]);
+
+  const dropStartFinishHere = useCallback(() => {
+    if (!currentSample) return;
+    placeGateAt('start_finish', currentSample.lat, currentSample.lon, currentSample.bearingDeg);
+  }, [currentSample, placeGateAt]);
 
   const startRecording = useCallback(() => {
     if (recordingState === 'paused') {
@@ -630,6 +745,10 @@ export function useTelemetrySession() {
     selectDiscoveredTrack,
     removeCustomTrack,
     updateGateWidth,
+    placeGateAt,
+    rotateGate,
+    deleteGate,
+    resetGatesToDefault,
     dropStartFinishHere,
     startRecording,
     pauseRecording,
