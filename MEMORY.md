@@ -1,0 +1,90 @@
+# Project Memory: MotoChrono & Motorcycle Telemetry Logger
+
+**Last updated:** 30 November 2026  
+**Workspace:** `/Users/jaisappi/Developer/moto-chrono`  
+**Owner:** Jaison Sam  
+
+---
+
+## 1. Software Application: MotoChrono (Implemented)
+
+A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **live motorcycle lap timing** and **rider progression quickview analytics**.
+
+### Core Capabilities
+1. **Live Lap Timing Dash (`Split`, `Dash`, `Map` views)**:
+   - Sub-second forward gate-crossing detection (`detectGateCrossing` with linear interpolation and reverse-crossing rejection) in `src/engine/geo.ts`.
+   - Stateful `LapTimerEngine` (`src/engine/lapTimer.ts`) managing `OUTLAP` arming, sector splits (`S1`, `S2`, `S3`), theoretical best lap, distance-indexed predictive `+/-` delta (`PredictiveDeltaBar.tsx`), and live best-lap ghost rider coordinates (`TrackMapCanvas.tsx`).
+   - Motorcycle-specific telemetry gauges (`MotoGauges.tsx`): Speed (`0–90 km/h`, peaking ~75 km/h), SVG lean-angle bank indicator (`MAX L` / `MAX R`), and `±1.5g` G-Force friction circle (`G-Ball`) with trailing history.
+   - Screen Wake Lock (`useWakeLock.ts`), local session persistence (`localStorage`), CSV/GPX/JSON export (`LapListDrawer.tsx`), and live **Drop S/F Gate** creation for open-road/custom tracks.
+
+2. **Rider Progression Model & Quickview Dashboard (`Progress` view)**:
+   - Implemented in `src/engine/progression.ts` (`computeRiderProgression`, `buildDistanceComparison`, `getTrackPersonalBestSummary`) and invoked directly inside `LiveTimingSnapshot.progression`.
+   - Tracks:
+     - **Session Gain (`L1 → Best`)** & linear-regression pace trend (`improving` / `steady` / `fading`).
+     - **Best vs. Theoretical Best** (`potentialGainMs` — time left on track).
+     - **Repeatability / Consistency Score (`0–100`)**, standard deviation, and Top-3 lap spread.
+     - **All-Time Track Personal Best** across saved local sessions.
+     - **Sector Consistency & Gain Opportunity** identifying the weakest/highest-opportunity sector.
+     - **Riding Confidence Gains (`L1 → Best`)**: Peak lean angle, top speed `Vmax`, and max braking deceleration `G`.
+     - **Distance-Aligned Lap Comparison (`buildDistanceComparison`)**: Overlays Time Delta, Speed Trace (`km/h`), and Cornering Lean Angle (`|deg|`) every 10 m between any Reference Lap and Compare Lap.
+
+3. **Sensor Sources Supported Today**:
+   - **Simulated Bike Telemetry (`sim`)**: Physics-driven 10 Hz `MotorcycleSimulator` (`src/engine/simulator.ts`) modeling ~75 km/h top speed, cornering centripetal lean angles, braking/accel dynamics, and lap-to-lap pace variance across 3 built-in tracks (`Kari Mini-Moto Club`, `MMRT Short Club Loop`, `Nandi Foothill Sprint`).
+   - **Live Phone GPS + Motion (`phone_gps`)**: Browser `navigator.geolocation.watchPosition` + optional `DeviceOrientationEvent` / `DeviceMotionEvent` (requires HTTPS on mobile browsers).
+   - **Telemetry Replay (`esp32_import`)**: Loads exported `.gpx` or `.json` telemetry sessions.
+
+### Code Map (for Manual Edits in VS Code)
+- `src/types/telemetry.ts` — Core telemetry, gate, lap, and progression data types.
+- `src/engine/geo.ts` — Local ENU projection, Haversine, gate crossing, polyline projection.
+- `src/engine/lapTimer.ts` — Stateful lap & sector timing engine.
+- `src/engine/progression.ts` — Rider progression metrics, distance comparison, Track PB logic.
+- `src/engine/tracks.ts` — Catmull-Rom spline circuits and custom open track definitions.
+- `src/engine/simulator.ts` — 10 Hz motorcycle physics simulator (~75 km/h target top speed).
+- `src/hooks/useTelemetrySession.ts` — Session state, `sim` / `phone_gps` / replay loop, `localStorage` persistence.
+- `src/components/ProgressionDashboard.tsx` — Rider Progression Quickview Dashboard + SVG overlays.
+- `src/components/TrackMapCanvas.tsx` — High-DPI Canvas track & ghost-rider renderer.
+
+---
+
+## 2. Planned Hardware: Tank-Mounted Motorcycle Telemetry Logger (Concept / Future Integration)
+
+*Status: Concept and preliminary architecture only. No fabrication-ready schematic or PCB has been verified.*
+
+### Objective & Division of Work
+- Compact, battery-powered logger mounted on the motorcycle fuel tank.
+- MCU acquires raw GNSS + IMU + PPS timestamps and writes reliably to microSD (**no sensor fusion on MCU**).
+- Sensor fusion, calibration, filtering, lean-angle estimation, lap analysis, and video overlays run offline/post-ride on PC or mobile app.
+- CAN/OBD integration is deferred (out of scope for v1).
+
+### Preliminary Hardware Selections (Unverified Candidate BOM)
+| Function | Preliminary Candidate | Notes |
+| --- | --- | --- |
+| MCU | Espressif `ESP32-C3-MINI-1-N4X` | Chosen for cost & on-demand Wi-Fi file download |
+| GNSS | `u-blox MAX-M10S` | UART + TIMEPULSE/PPS, 5–10 Hz target |
+| IMU | `TDK ICM-42688-P` | 6-axis accel + gyro via SPI, 1000 Hz target, ±16 g, ±2000 °/s |
+| Storage | `microSD` (16–32 GB, SPI) | Requires worst-case write-stall buffering analysis |
+| Battery / Power | ~1500 mAh 3.7 V protected LiPo, `TI BQ24074` charger, `TI TPS63070` 3.3 V buck-boost | USB-C 5 V input; never charge on tank / during refueling |
+| Antenna / PCB | 25 × 25 mm ceramic patch, 2-layer FR-4 (~60 × 45 mm envelope) | Verify RF ground plane, tank detuning, and 2-layer vs 4-layer tradeoffs |
+
+### Planned Raw Session Folder Format
+```text
+ride_YYYYMMDD_HHMMSS/
+  metadata.json
+  imu.bin        # 22-byte packed IMURecord (uint64 timestamp_us, int16 accel xyz, gyro xyz, temp)
+  gnss.ubx       # u-blox UBX binary stream
+  sync.bin       # PPS-to-MCU monotonic clock alignment events
+```
+
+### Critical Cautions Before Hardware/Firmware Implementation
+1. Verify every `ESP32-C3-MINI-1` GPIO, strapping pin, ADC pin, and USB D+/D− circuit against official datasheets before schematics.
+2. Verify `MAX-M10S`, `ICM-42688-P`, `BQ24074`, and `TPS63070` reference circuits from official manufacturer documentation.
+3. Do not assume 25 Hz GNSS without verifying `MAX-M10S` datasheet/firmware; target 5–10 Hz.
+4. Analyze microSD write-stall latency, RAM ring-buffer sizing, and SPI bus contention (`IMU` vs `microSD`).
+5. Prototype on dev boards before finalizing custom KiCad schematic/PCB.
+
+---
+
+## 3. Recommended Next Integration Steps
+1. **Binary Importer (`gnss.ubx` + `imu.bin` + `sync.bin`)**: Add a TypeScript decoder and sensor-fusion pipeline in `MotoChrono` so real logger folders can be dropped straight into the app.
+2. **ESP32-C3 Wi-Fi Download Bridge**: Connect the app to the logger's on-demand Wi-Fi endpoint once firmware is ready.
+3. **Hardware Prototyping & KiCad Verification**: Validate sensor acquisition and microSD buffering on dev boards, then produce a verified hierarchical KiCad schematic (`ERC`/`DRC` clean + datasheet review).

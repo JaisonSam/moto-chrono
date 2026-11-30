@@ -1,0 +1,18 @@
+{
+  "name": "MotoChrono — Live Motorcycle Lap Timer",
+  "short_name": "MotoChrono",
+  "description": "RaceChrono-style live motorcycle lap timing dash with predictive delta, lean angle, G-force friction circle, and ESP32-C3 / MAX-M10S telemetry support.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#080A0D",
+  "theme_color": "#080A0D",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
