@@ -16,3 +16,4 @@ dist/
 # OS / Editor
 .DS_Store
 *.log
+.vercel
