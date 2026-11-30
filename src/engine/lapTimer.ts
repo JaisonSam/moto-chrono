@@ -3,6 +3,7 @@ import type {
   LapRecord,
   LapReferencePoint,
   LiveTimingSnapshot,
+  ReferenceMode,
   RiderProgressionMetrics,
   SectorSplit,
   SectorStatus,
@@ -17,7 +18,11 @@ import {
   localToLatLon,
   projectPointOntoReference,
 } from './geo';
-import { computeRiderProgression } from './progression';
+import {
+  computeRiderProgression,
+  interpolateLapSampleAtDist,
+  isLapIncluded,
+} from './progression';
 
 const MIN_LAP_TIME_MS = 5000;
 const MIN_SECTOR_TIME_MS = 1200;
@@ -44,6 +49,8 @@ export class LapTimerEngine {
   private bestLapNumber: number | null = null;
   private bestLapMs: number | null = null;
   private manualReferenceLapNumber: number | null = null;
+  private referenceMode: ReferenceMode = 'session_best';
+  private externalTrackPbLap: LapRecord | null = null;
   private bestSectorMs: Array<number | null> = [];
   private lastSample: TelemetrySample | null = null;
   private lastRefHintIdx: number | undefined = undefined;
@@ -59,7 +66,22 @@ export class LapTimerEngine {
 
   public setTrack(track: TrackDefinition): void {
     this.track = track;
+    this.externalTrackPbLap = null;
+    this.referenceMode = 'session_best';
     this.reset();
+  }
+
+  public setExternalTrackPbLap(lap: LapRecord | null): void {
+    this.externalTrackPbLap = lap;
+    this.lastRefHintIdx = undefined;
+  }
+
+  public setReferenceMode(mode: ReferenceMode): void {
+    this.referenceMode = mode;
+    if (mode !== 'manual') {
+      this.manualReferenceLapNumber = null;
+    }
+    this.lastRefHintIdx = undefined;
   }
 
   public updateTrackGatesOnly(gates: TimingGate[], originLat?: number, originLon?: number): void {
@@ -69,7 +91,7 @@ export class LapTimerEngine {
       originLon: originLon ?? this.track.originLon,
       gates,
     };
-    this.resetBestSectors();
+    this.recomputeDerivedLapStats();
   }
 
   public reset(): void {
@@ -86,6 +108,9 @@ export class LapTimerEngine {
     this.bestLapNumber = null;
     this.bestLapMs = null;
     this.manualReferenceLapNumber = null;
+    if (this.referenceMode === 'manual') {
+      this.referenceMode = 'session_best';
+    }
     this.resetBestSectors();
     this.lastSample = null;
     this.lastRefHintIdx = undefined;
@@ -95,8 +120,28 @@ export class LapTimerEngine {
   }
 
   public setReferenceLap(lapNumber: number | null): void {
-    this.manualReferenceLapNumber = lapNumber;
+    if (lapNumber === null) {
+      this.manualReferenceLapNumber = null;
+      this.referenceMode = 'session_best';
+    } else {
+      this.manualReferenceLapNumber = lapNumber;
+      this.referenceMode = 'manual';
+    }
     this.lastRefHintIdx = undefined;
+  }
+
+  public toggleLapValid(lapNumber: number): void {
+    this.laps = this.laps.map((lap) =>
+      lap.lapNumber === lapNumber ? { ...lap, valid: !lap.valid } : lap,
+    );
+    this.recomputeDerivedLapStats();
+  }
+
+  public toggleLapOutlap(lapNumber: number): void {
+    this.laps = this.laps.map((lap) =>
+      lap.lapNumber === lapNumber ? { ...lap, isOutlap: !lap.isOutlap } : lap,
+    );
+    this.recomputeDerivedLapStats();
   }
 
   public triggerManualLap(timestampMs?: number): void {
@@ -302,7 +347,7 @@ export class LapTimerEngine {
     const currentLapElapsedMs =
       this.isArmed && this.currentLapStartMs !== null ? Math.max(0, t - this.currentLapStartMs) : 0;
 
-    const refLap = this.getReferenceLap();
+    const refInfo = this.getReferenceInfo();
     const lastLap = this.laps.length > 0 ? this.laps[this.laps.length - 1] : null;
     const theoreticalBestMs = this.computeTheoreticalBestMs();
 
@@ -318,7 +363,10 @@ export class LapTimerEngine {
       predictedLapMs: this.lastPredictedLapMs,
       bestLapNumber: this.bestLapNumber,
       bestLapMs: this.bestLapMs,
-      referenceLapNumber: refLap?.lapNumber ?? null,
+      referenceLapNumber: refInfo.lapNumber,
+      referenceLabel: refInfo.label,
+      referenceMode: this.referenceMode,
+      trackPbAvailable: this.externalTrackPbLap !== null,
       lastLapMs: lastLap?.lapTimeMs ?? null,
       theoreticalBestMs,
       bestSectorMs: [...this.bestSectorMs],
@@ -355,10 +403,35 @@ export class LapTimerEngine {
     );
   }
 
-  private resetBestSectors(): void {
+  private recomputeDerivedLapStats(): void {
     const sectorCount = this.track.gates.filter((g) => g.type === 'sector').length + 1;
     this.bestSectorMs = Array.from({ length: sectorCount }, () => null);
+    this.bestLapMs = null;
+    this.bestLapNumber = null;
+
+    for (const lap of this.laps) {
+      if (!isLapIncluded(lap)) continue;
+      if (this.bestLapMs === null || lap.lapTimeMs < this.bestLapMs) {
+        this.bestLapMs = lap.lapTimeMs;
+        this.bestLapNumber = lap.lapNumber;
+      }
+      for (let i = 0; i < sectorCount; i++) {
+        const secMs = lap.sectorMs[i];
+        if (typeof secMs === 'number' && Number.isFinite(secMs)) {
+          const prev = this.bestSectorMs[i];
+          if (prev === null || secMs < prev) {
+            this.bestSectorMs[i] = secMs;
+          }
+        }
+      }
+    }
+
+    this.lastRefHintIdx = undefined;
     this.recomputeProgression();
+  }
+
+  private resetBestSectors(): void {
+    this.recomputeDerivedLapStats();
   }
 
   private resetLapExtremes(): void {
@@ -439,7 +512,7 @@ export class LapTimerEngine {
     const durationMs = Math.max(0, crossingTimeMs - this.currentSectorStartMs);
     const splitElapsedMs = Math.max(0, crossingTimeMs - this.currentLapStartMs);
     const prevBest = this.bestSectorMs[sectorIdx] ?? null;
-    const refLap = this.getReferenceLap();
+    const refLap = this.getReferenceInfo().lap;
     const refSectorMs = refLap?.sectorMs[sectorIdx] ?? null;
 
     let status: SectorStatus = 'neutral';
@@ -525,32 +598,57 @@ export class LapTimerEngine {
     };
 
     this.laps.push(record);
-
-    if (this.bestLapMs === null || lapTimeMs < this.bestLapMs) {
-      this.bestLapMs = lapTimeMs;
-      this.bestLapNumber = record.lapNumber;
-    }
-    this.recomputeProgression();
+    this.recomputeDerivedLapStats();
   }
 
-  private getReferenceLap(): LapRecord | null {
-    if (this.laps.length === 0) return null;
-    if (this.manualReferenceLapNumber !== null) {
+  private getReferenceInfo(): {
+    lap: LapRecord | null;
+    lapNumber: number | null;
+    label: string | null;
+  } {
+    if (this.referenceMode === 'manual' && this.manualReferenceLapNumber !== null) {
       const manual = this.laps.find((l) => l.lapNumber === this.manualReferenceLapNumber);
-      if (manual) return manual;
+      if (manual) {
+        return { lap: manual, lapNumber: manual.lapNumber, label: `Lap ${manual.lapNumber}` };
+      }
     }
-    if (this.bestLapNumber !== null) {
-      const best = this.laps.find((l) => l.lapNumber === this.bestLapNumber);
-      if (best) return best;
+
+    const sessionBest =
+      this.bestLapNumber !== null
+        ? this.laps.find((l) => l.lapNumber === this.bestLapNumber) ?? null
+        : null;
+
+    if (this.referenceMode === 'track_pb' && this.externalTrackPbLap) {
+      if (!sessionBest || this.externalTrackPbLap.lapTimeMs <= sessionBest.lapTimeMs) {
+        return {
+          lap: this.externalTrackPbLap,
+          lapNumber: null,
+          label: 'Track PB',
+        };
+      }
+      return {
+        lap: sessionBest,
+        lapNumber: sessionBest.lapNumber,
+        label: `Lap ${sessionBest.lapNumber} (New PB)`,
+      };
     }
-    return this.laps[0];
+
+    if (sessionBest) {
+      return {
+        lap: sessionBest,
+        lapNumber: sessionBest.lapNumber,
+        label: `Lap ${sessionBest.lapNumber}`,
+      };
+    }
+
+    return { lap: null, lapNumber: null, label: null };
   }
 
   private updatePredictiveTelemetry(
     currLocal: { x: number; y: number },
     currentLapElapsedMs: number,
   ): void {
-    const refLap = this.getReferenceLap();
+    const refLap = this.getReferenceInfo().lap;
     if (!refLap || refLap.samples.length < 2) {
       this.lastDeltaMs = null;
       this.lastPredictedLapMs = null;
@@ -562,36 +660,15 @@ export class LapTimerEngine {
     if (!projection) return;
     this.lastRefHintIdx = projection.segmentIndex;
 
-    const refElapsedAtDistMs = interpolateElapsedAtDistance(refLap.samples, projection.distAlongM);
+    const refElapsedAtDistMs = interpolateLapSampleAtDist(
+      refLap.samples,
+      projection.distAlongM,
+    ).elapsedMs;
     const deltaMs = currentLapElapsedMs - refElapsedAtDistMs;
     this.lastDeltaMs = deltaMs;
     this.lastPredictedLapMs = Math.max(1000, refLap.lapTimeMs + deltaMs);
     this.lastGhostPosition = interpolateGhostAtTime(refLap.samples, currentLapElapsedMs);
   }
-}
-
-function interpolateElapsedAtDistance(samples: LapReferencePoint[], targetDistM: number): number {
-  if (samples.length === 0) return 0;
-  if (targetDistM <= samples[0].distM) return samples[0].elapsedMs;
-  const last = samples[samples.length - 1];
-  if (targetDistM >= last.distM) return last.elapsedMs;
-
-  let lo = 0;
-  let hi = samples.length - 1;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1;
-    if (samples[mid].distM <= targetDistM) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-
-  const a = samples[lo];
-  const b = samples[hi];
-  const span = b.distM - a.distM;
-  const t = span > 1e-6 ? (targetDistM - a.distM) / span : 0;
-  return a.elapsedMs + t * (b.elapsedMs - a.elapsedMs);
 }
 
 function interpolateGhostAtTime(

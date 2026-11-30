@@ -1,24 +1,32 @@
 import {
   Activity,
   Award,
+  Ban,
+  CheckCircle2,
+  CornerDownRight,
   Flame,
   Gauge,
+  History,
   Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { compareCorners, detectCornersFromLap } from '../engine/corners';
 import { formatDelta, formatLapTime, formatSectorTime } from '../engine/formatters';
 import {
   buildDistanceComparison,
+  buildStintProgression,
   getTrackPersonalBestSummary,
+  isLapIncluded,
 } from '../engine/progression';
 import type {
   LiveTimingSnapshot,
   SavedSessionSummary,
   TrackDefinition,
 } from '../types/telemetry';
+import { TrackMapCanvas } from './TrackMapCanvas';
 
 interface ProgressionDashboardProps {
   track: TrackDefinition;
@@ -26,11 +34,11 @@ interface ProgressionDashboardProps {
   savedSessions: SavedSessionSummary[];
   onLoadSampleSession: () => void;
   onSwitchToDash: () => void;
+  onToggleLapValid?: (lapNumber: number) => void;
+  onToggleLapOutlap?: (lapNumber: number) => void;
 }
 
-function buildPolylinePath(
-  points: Array<{ x: number; y: number }>,
-): string {
+function buildPolylinePath(points: Array<{ x: number; y: number }>): string {
   if (points.length === 0) return '';
   return points
     .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
@@ -43,17 +51,23 @@ export function ProgressionDashboard({
   savedSessions,
   onLoadSampleSession,
   onSwitchToDash,
+  onToggleLapValid,
+  onToggleLapOutlap,
 }: ProgressionDashboardProps) {
   const laps = snapshot.laps;
   const prog = snapshot.progression;
 
-  const defaultRefLapNum = snapshot.bestLapNumber ?? laps[0]?.lapNumber ?? 1;
+  const validLaps = useMemo(() => laps.filter(isLapIncluded), [laps]);
+  const defaultRefLapNum =
+    snapshot.bestLapNumber ?? validLaps[0]?.lapNumber ?? laps[0]?.lapNumber ?? 1;
+
   const defaultCompareLapNum = useMemo(() => {
     if (laps.length < 2) return laps[0]?.lapNumber ?? 1;
-    const latest = laps[laps.length - 1].lapNumber;
+    const pool = validLaps.length >= 2 ? validLaps : laps;
+    const latest = pool[pool.length - 1].lapNumber;
     if (latest !== defaultRefLapNum) return latest;
-    return laps[0].lapNumber;
-  }, [laps, defaultRefLapNum]);
+    return pool[0].lapNumber;
+  }, [laps, validLaps, defaultRefLapNum]);
 
   const [selectedRefLapNum, setSelectedRefLapNum] = useState<number | null>(null);
   const [selectedCompareLapNum, setSelectedCompareLapNum] = useState<number | null>(null);
@@ -70,9 +84,31 @@ export function ProgressionDashboard({
     [track.id, snapshot.bestLapMs, savedSessions],
   );
 
+  const stints = useMemo(
+    () =>
+      buildStintProgression(
+        track.id,
+        laps,
+        prog,
+        snapshot.bestLapMs,
+        savedSessions,
+      ),
+    [track.id, laps, prog, snapshot.bestLapMs, savedSessions],
+  );
+
   const distancePoints = useMemo(() => {
     if (!refLap || !compareLap || laps.length < 2) return [];
     return buildDistanceComparison(refLap, compareLap, 10);
+  }, [refLap, compareLap, laps.length]);
+
+  const detectedCorners = useMemo(() => {
+    if (!refLap) return [];
+    return detectCornersFromLap(refLap);
+  }, [refLap]);
+
+  const cornerRows = useMemo(() => {
+    if (!refLap || !compareLap || laps.length < 2) return [];
+    return compareCorners(refLap, compareLap);
   }, [refLap, compareLap, laps.length]);
 
   if (laps.length === 0) {
@@ -89,8 +125,7 @@ export function ProgressionDashboard({
         </h2>
         <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-400 sm:text-sm">
           Complete at least 1–2 laps to unlock lap-over-lap pace gain, consistency scoring,
-          sector time-left coaching, lean/braking progression, and distance-aligned telemetry
-          overlays.
+          corner-by-corner apex analysis, dual-lap racing line overlay, and stint progression.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
@@ -113,6 +148,10 @@ export function ProgressionDashboard({
       </section>
     );
   }
+
+  const firstValidLap = validLaps[0] ?? laps[0];
+  const bestValidLap =
+    validLaps.find((l) => l.lapNumber === snapshot.bestLapNumber) ?? firstValidLap;
 
   // Pace chart scaling
   const lapTimes = prog.lapEntries.map((e) => e.lapTimeMs);
@@ -143,7 +182,7 @@ export function ProgressionDashboard({
         {/* KPI 1: Session Pace Gain */}
         <div className="telemetry-panel rounded-xl p-3.5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            <span>Session Gain (L1 → Best)</span>
+            <span>Session Gain (L{firstValidLap.lapNumber} → Best)</span>
             <span
               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ${trendBadge.cls}`}
             >
@@ -169,8 +208,8 @@ export function ProgressionDashboard({
           </div>
           <div className="mt-1.5 text-[11px] text-slate-400 tabular-telemetry">
             {prog.slopeMsPerLap !== null
-              ? `Avg slope: ${formatDelta(prog.slopeMsPerLap)}s / lap`
-              : 'Record 2+ laps for pace slope'}
+              ? `Avg slope: ${formatDelta(prog.slopeMsPerLap)}s / lap • ${prog.validLapCount}/${laps.length} valid`
+              : `${prog.validLapCount}/${laps.length} valid laps`}
           </div>
         </div>
 
@@ -193,7 +232,7 @@ export function ProgressionDashboard({
               ? prog.potentialGainMs > 20
                 ? `${(prog.potentialGainMs / 1000).toFixed(2)}s left on track`
                 : 'Optimal sector combo matched!'
-              : 'Waiting for sector splits'}
+              : 'Waiting for valid sector splits'}
           </div>
         </div>
 
@@ -212,7 +251,7 @@ export function ProgressionDashboard({
           <div className="mt-1.5 text-[11px] text-slate-400 tabular-telemetry">
             {prog.lapSpreadMs !== null
               ? `Std dev ±${(prog.lapSpreadMs / 1000).toFixed(2)}s`
-              : 'Need 2+ laps'}
+              : 'Need 2+ valid laps'}
             {prog.top3SpreadMs !== null
               ? ` • Top-3 spread ${(prog.top3SpreadMs / 1000).toFixed(2)}s`
               : ''}
@@ -238,7 +277,7 @@ export function ProgressionDashboard({
           <div className="mt-1.5 text-[11px] text-slate-400 tabular-telemetry">
             {pbSummary.deltaToPreviousPbMs !== null
               ? `vs saved PB: ${formatDelta(pbSummary.deltaToPreviousPbMs)}s`
-              : `${laps.length} lap${laps.length > 1 ? 's' : ''} in active session`}
+              : `${stints.length} stint${stints.length > 1 ? 's' : ''} on ${track.name}`}
           </div>
         </div>
       </section>
@@ -256,7 +295,7 @@ export function ProgressionDashboard({
                 Lap-by-Lap Pace Progression
               </h3>
               <p className="text-[11px] text-slate-400">
-                Click any lap bar to compare it against your Reference Lap below
+                Click a lap to compare lines/corners, or toggle Valid / Outlap
               </p>
             </div>
             <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-400">
@@ -267,62 +306,117 @@ export function ProgressionDashboard({
                 <span className="h-2 w-2 rounded-sm bg-emerald-400" /> Improved
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-sky-400" /> Slower
+                <span className="h-2 w-2 rounded-sm bg-slate-600" /> Excluded
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:items-end sm:gap-2.5">
+          <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:items-end sm:gap-2">
             {prog.lapEntries.map((entry) => {
-              const isBest = entry.lapNumber === snapshot.bestLapNumber;
+              const included = entry.valid && !entry.isOutlap;
+              const isBest = included && entry.lapNumber === snapshot.bestLapNumber;
               const isSelectedCompare = compareLap?.lapNumber === entry.lapNumber;
               const heightPct = Math.max(
                 18,
                 Math.min(100, ((entry.lapTimeMs - yMin) / Math.max(1, yMax - yMin)) * 100),
               );
-              const improvedPrev = entry.deltaToPrevMs !== null && entry.deltaToPrevMs < -20;
+              const improvedPrev =
+                included && entry.deltaToPrevMs !== null && entry.deltaToPrevMs < -20;
 
-              const barColor = isBest
-                ? 'bg-gradient-to-t from-fuchsia-600 to-fuchsia-400'
-                : improvedPrev
-                  ? 'bg-gradient-to-t from-emerald-600 to-emerald-400'
-                  : 'bg-gradient-to-t from-sky-700 to-sky-400';
+              const barColor = !included
+                ? 'bg-slate-700/70'
+                : isBest
+                  ? 'bg-gradient-to-t from-fuchsia-600 to-fuchsia-400'
+                  : improvedPrev
+                    ? 'bg-gradient-to-t from-emerald-600 to-emerald-400'
+                    : 'bg-gradient-to-t from-sky-700 to-sky-400';
 
               return (
-                <button
+                <div
                   key={entry.lapNumber}
-                  type="button"
-                  onClick={() => setSelectedCompareLapNum(entry.lapNumber)}
-                  className={`group flex flex-1 flex-col items-center rounded-lg border p-2 transition ${
-                    isSelectedCompare
-                      ? 'border-amber-500/60 bg-amber-500/10'
-                      : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700'
+                  className={`flex flex-1 flex-col items-center rounded-lg border p-2 transition ${
+                    !included
+                      ? 'border-slate-800/60 bg-slate-950/40 opacity-65'
+                      : isSelectedCompare
+                        ? 'border-amber-500/60 bg-amber-500/10'
+                        : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700'
                   }`}
                 >
-                  <span className="tabular-telemetry text-[11px] font-bold text-white">
-                    {formatLapTime(entry.lapTimeMs)}
-                  </span>
-                  <span
-                    className={`tabular-telemetry text-[10px] font-semibold ${
-                      entry.deltaToBestMs === 0
-                        ? 'text-fuchsia-300'
-                        : 'text-slate-400'
-                    }`}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCompareLapNum(entry.lapNumber)}
+                    className="flex w-full flex-col items-center"
                   >
-                    {entry.deltaToBestMs === 0 ? 'BEST' : formatDelta(entry.deltaToBestMs)}
-                  </span>
+                    <span
+                      className={`tabular-telemetry text-[11px] font-bold ${
+                        included ? 'text-white' : 'line-through text-slate-400'
+                      }`}
+                    >
+                      {formatLapTime(entry.lapTimeMs)}
+                    </span>
+                    <span
+                      className={`tabular-telemetry text-[10px] font-semibold ${
+                        !included
+                          ? 'text-slate-500'
+                          : entry.deltaToBestMs === 0
+                            ? 'text-fuchsia-300'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {!included
+                        ? entry.isOutlap
+                          ? 'OUTLAP'
+                          : 'INVALID'
+                        : entry.deltaToBestMs === 0
+                          ? 'BEST'
+                          : formatDelta(entry.deltaToBestMs)}
+                    </span>
 
-                  <div className="mt-2 flex h-24 w-full items-end justify-center rounded bg-slate-900/80 p-1">
-                    <div
-                      className={`w-full max-w-[36px] rounded-t transition-all ${barColor}`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                  </div>
+                    <div className="mt-2 flex h-20 w-full items-end justify-center rounded bg-slate-900/80 p-1">
+                      <div
+                        className={`w-full max-w-[36px] rounded-t transition-all ${barColor}`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    </div>
 
-                  <span className="tabular-telemetry mt-1.5 text-[11px] font-bold text-slate-300">
-                    L{entry.lapNumber}
-                  </span>
-                </button>
+                    <span className="tabular-telemetry mt-1 text-[11px] font-bold text-slate-300">
+                      L{entry.lapNumber}
+                    </span>
+                  </button>
+
+                  {onToggleLapValid && onToggleLapOutlap ? (
+                    <div className="mt-1.5 flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onToggleLapValid(entry.lapNumber)}
+                        className={`rounded border px-1 py-0.5 text-[9px] font-bold uppercase ${
+                          entry.valid
+                            ? 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/15'
+                            : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                        }`}
+                        title="Toggle valid / invalid"
+                      >
+                        {entry.valid ? (
+                          <CheckCircle2 className="h-2.5 w-2.5" />
+                        ) : (
+                          <Ban className="h-2.5 w-2.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleLapOutlap(entry.lapNumber)}
+                        className={`rounded border px-1 py-0.5 text-[9px] font-bold uppercase ${
+                          entry.isOutlap
+                            ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                            : 'border-slate-800 text-slate-500 hover:text-slate-300'
+                        }`}
+                        title="Mark / unmark Outlap"
+                      >
+                        Out
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </div>
@@ -343,16 +437,12 @@ export function ProgressionDashboard({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/70 px-3 py-2 text-xs">
-                <span className="text-slate-400">Peak Lean Angle (L1 → Best)</span>
+                <span className="text-slate-400">
+                  Peak Lean (L{firstValidLap.lapNumber} → L{bestValidLap.lapNumber})
+                </span>
                 <span className="tabular-telemetry font-bold text-amber-300">
-                  {Math.max(laps[0].maxLeanLeftDeg, laps[0].maxLeanRightDeg).toFixed(0)}° →{' '}
-                  {Math.max(
-                    (laps.find((l) => l.lapNumber === snapshot.bestLapNumber) ?? laps[0])
-                      .maxLeanLeftDeg,
-                    (laps.find((l) => l.lapNumber === snapshot.bestLapNumber) ?? laps[0])
-                      .maxLeanRightDeg,
-                  ).toFixed(0)}
-                  °
+                  {Math.max(firstValidLap.maxLeanLeftDeg, firstValidLap.maxLeanRightDeg).toFixed(0)}° →{' '}
+                  {Math.max(bestValidLap.maxLeanLeftDeg, bestValidLap.maxLeanRightDeg).toFixed(0)}°
                   {prog.leanProgressionDeg !== null ? (
                     <span className="ml-1.5 text-[11px] text-emerald-300">
                       ({prog.leanProgressionDeg >= 0 ? '+' : ''}
@@ -363,13 +453,11 @@ export function ProgressionDashboard({
               </div>
 
               <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/70 px-3 py-2 text-xs">
-                <span className="text-slate-400">Top Speed Vmax (L1 → Best)</span>
+                <span className="text-slate-400">
+                  Top Speed Vmax (L{firstValidLap.lapNumber} → L{bestValidLap.lapNumber})
+                </span>
                 <span className="tabular-telemetry font-bold text-sky-300">
-                  {laps[0].maxSpeedKmh.toFixed(1)} →{' '}
-                  {(
-                    laps.find((l) => l.lapNumber === snapshot.bestLapNumber) ?? laps[0]
-                  ).maxSpeedKmh.toFixed(1)}{' '}
-                  km/h
+                  {firstValidLap.maxSpeedKmh.toFixed(1)} → {bestValidLap.maxSpeedKmh.toFixed(1)} km/h
                   {prog.speedProgressionKmh !== null ? (
                     <span className="ml-1 text-[11px] text-emerald-300">
                       ({prog.speedProgressionKmh >= 0 ? '+' : ''}
@@ -380,19 +468,16 @@ export function ProgressionDashboard({
               </div>
 
               <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/70 px-3 py-2 text-xs">
-                <span className="text-slate-400">Max Braking Decel (L1 → Best)</span>
+                <span className="text-slate-400">
+                  Max Braking (L{firstValidLap.lapNumber} → L{bestValidLap.lapNumber})
+                </span>
                 <span className="tabular-telemetry font-bold text-rose-300">
-                  {laps[0].maxBrakeG.toFixed(2)}g →{' '}
-                  {(
-                    laps.find((l) => l.lapNumber === snapshot.bestLapNumber) ?? laps[0]
-                  ).maxBrakeG.toFixed(2)}
-                  g
+                  {firstValidLap.maxBrakeG.toFixed(2)}g → {bestValidLap.maxBrakeG.toFixed(2)}g
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Coaching Callout */}
           <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
             {prog.weakestSectorIndex !== null ? (
               <span>
@@ -412,15 +497,153 @@ export function ProgressionDashboard({
               </span>
             ) : (
               <span>
-                Sectors are tightly grouped across laps — keep pushing braking markers and apex
-                exit speed cleanly.
+                Sectors are tightly grouped across valid laps — compare corners below to find apex
+                speed and braking gains.
               </span>
             )}
           </div>
         </section>
       </div>
 
-      {/* 3. Sector-by-Sector Progression Breakdown */}
+      {/* 3. Corner-by-Corner Auto-Analysis & Dual-Lap Racing Line Map */}
+      <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
+        <div className="flex flex-col lg:col-span-5">
+          <TrackMapCanvas
+            track={track}
+            sample={null}
+            ghost={null}
+            trail={[]}
+            overlayRefLap={refLap}
+            overlayCompareLap={laps.length >= 2 ? compareLap : null}
+            corners={detectedCorners.map((c) => ({
+              label: c.label,
+              direction: c.direction,
+              apexLat: c.apexLat,
+              apexLon: c.apexLon,
+            }))}
+            defaultDualLines
+            title="Dual-Lap Line & Corner Map"
+          />
+        </div>
+
+        <section
+          aria-label="Corner-by-corner breakdown"
+          className="telemetry-panel flex flex-col rounded-xl p-3.5 lg:col-span-7"
+        >
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <CornerDownRight className="h-4 w-4 text-sky-400" />
+              <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
+                Corner-by-Corner Breakdown ({detectedCorners.length} Turns Detected)
+              </h3>
+            </div>
+            {laps.length >= 2 ? (
+              <span className="tabular-telemetry text-[11px] text-slate-400">
+                Compare L{compareLap.lapNumber} vs Ref L{refLap.lapNumber}
+              </span>
+            ) : null}
+          </div>
+
+          {cornerRows.length > 0 ? (
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-900/90 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-2.5 py-2">Turn</th>
+                    <th className="px-2.5 py-2">Ref Apex</th>
+                    <th className="px-2.5 py-2">Cmp Apex</th>
+                    <th className="px-2.5 py-2">Peak Lean</th>
+                    <th className="px-2.5 py-2">Corner Δ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80 bg-slate-950/60">
+                  {cornerRows.map((row) => (
+                    <tr key={row.cornerIndex} className="hover:bg-slate-900/40">
+                      <td className="tabular-telemetry px-2.5 py-2 font-bold text-white">
+                        {row.label}
+                        <span
+                          className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${
+                            row.direction === 'L'
+                              ? 'bg-sky-500/20 text-sky-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {row.direction}
+                        </span>
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 text-fuchsia-300">
+                        {row.refApexSpeedKmh.toFixed(1)} km/h
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 text-slate-200">
+                        {row.cmpApexSpeedKmh.toFixed(1)} km/h
+                        <span
+                          className={`ml-1 text-[10px] ${
+                            row.apexSpeedDeltaKmh >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          ({row.apexSpeedDeltaKmh >= 0 ? '+' : ''}
+                          {row.apexSpeedDeltaKmh.toFixed(1)})
+                        </span>
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 text-amber-300">
+                        {row.refPeakLeanDeg.toFixed(0)}° / {row.cmpPeakLeanDeg.toFixed(0)}°
+                      </td>
+                      <td
+                        className={`tabular-telemetry px-2.5 py-2 font-bold ${
+                          row.timeDeltaMs <= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {formatDelta(row.timeDeltaMs)}s
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : detectedCorners.length > 0 ? (
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-900/90 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="px-2.5 py-2">Turn</th>
+                    <th className="px-2.5 py-2">Entry</th>
+                    <th className="px-2.5 py-2">Apex Speed</th>
+                    <th className="px-2.5 py-2">Exit</th>
+                    <th className="px-2.5 py-2">Peak Lean</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80 bg-slate-950/60">
+                  {detectedCorners.map((c) => (
+                    <tr key={c.cornerIndex}>
+                      <td className="tabular-telemetry px-2.5 py-2 font-bold text-white">
+                        {c.label} ({c.direction})
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 text-slate-300">
+                        {c.entrySpeedKmh.toFixed(1)}
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 font-bold text-sky-300">
+                        {c.apexSpeedKmh.toFixed(1)} km/h
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 text-emerald-300">
+                        {c.exitSpeedKmh.toFixed(1)}
+                      </td>
+                      <td className="tabular-telemetry px-2.5 py-2 text-amber-300">
+                        {c.peakLeanDeg.toFixed(0)}°
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400">
+              Record a full lap with cornering dynamics to auto-segment turns.
+            </p>
+          )}
+        </section>
+      </div>
+
+      {/* 4. Sector Consistency & Gain Opportunity */}
       <section
         aria-label="Sector progression breakdown"
         className="telemetry-panel rounded-xl p-3.5"
@@ -489,7 +712,59 @@ export function ProgressionDashboard({
         </div>
       </section>
 
-      {/* 4. Distance-Aligned Telemetry Comparison (Delta + Speed + Lean) */}
+      {/* 5. Cross-Session / Multi-Stint Progression */}
+      {stints.length >= 2 ? (
+        <section
+          aria-label="Multi-stint progression"
+          className="telemetry-panel rounded-xl p-3.5"
+        >
+          <div className="mb-2.5 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <History className="h-4 w-4 text-emerald-400" />
+              <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
+                Cross-Stint Track Progression ({track.name})
+              </h3>
+            </div>
+            <span className="text-[11px] text-slate-400">{stints.length} stints</span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {stints.map((stint) => (
+              <div
+                key={stint.id}
+                className={`rounded-xl border p-3 text-xs ${
+                  stint.isCurrentSession
+                    ? 'border-emerald-500/50 bg-emerald-500/10'
+                    : 'border-slate-800 bg-slate-950/70'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white">{stint.label}</span>
+                  {stint.deltaToPrevStintMs !== null ? (
+                    <span
+                      className={`tabular-telemetry font-bold ${
+                        stint.deltaToPrevStintMs <= 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {formatDelta(stint.deltaToPrevStintMs)}s
+                    </span>
+                  ) : null}
+                </div>
+                <div className="tabular-telemetry mt-1 text-lg font-extrabold text-fuchsia-300">
+                  {formatLapTime(stint.bestLapMs)}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400 tabular-telemetry">
+                  {stint.validLapCount} valid •{' '}
+                  {stint.consistencyScore !== null ? `${stint.consistencyScore}% cons` : '--'} •{' '}
+                  {stint.maxLeanDeg.toFixed(0)}° lean
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* 6. Distance-Aligned Telemetry Comparison (Delta + Speed + Lean) */}
       {laps.length >= 2 && distancePoints.length >= 2 ? (
         <DistanceComparisonCharts
           laps={laps}
@@ -530,15 +805,10 @@ function DistanceComparisonCharts({
   const maxDist = Math.max(10, points[points.length - 1].distM);
   const toX = (d: number) => padX + (d / maxDist) * (width - padX * 2);
 
-  // Delta scale symmetric around 0
-  const maxAbsDelta = Math.max(
-    400,
-    ...points.map((p) => Math.abs(p.deltaMs)),
-  );
+  const maxAbsDelta = Math.max(400, ...points.map((p) => Math.abs(p.deltaMs)));
   const toDeltaY = (deltaMs: number) =>
     deltaH / 2 + (deltaMs / maxAbsDelta) * (deltaH / 2 - padY);
 
-  // Speed scale 0..85 km/h
   const maxSpeed = Math.max(
     80,
     ...points.map((p) => Math.max(p.refSpeedKmh, p.compareSpeedKmh)),
@@ -556,7 +826,6 @@ function DistanceComparisonCharts({
     points.map((p) => ({ x: toX(p.distM), y: toSpeedY(p.compareSpeedKmh) })),
   );
 
-  // Absolute lean scale 0..50 deg overlaid subtly on second trace
   const maxLean = 50;
   const toLeanY = (deg: number) =>
     traceH - padY - (Math.min(maxLean, Math.abs(deg)) / maxLean) * (traceH - padY * 2);

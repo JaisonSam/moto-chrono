@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { DashControls } from './components/DashControls';
 import { HardwareLinkModal } from './components/HardwareLinkModal';
 import { LapListDrawer } from './components/LapListDrawer';
@@ -9,6 +9,7 @@ import { ProgressionDashboard } from './components/ProgressionDashboard';
 import { TopTelemetryBar } from './components/TopTelemetryBar';
 import { TrackMapCanvas } from './components/TrackMapCanvas';
 import { TrackSetupModal } from './components/TrackSetupModal';
+import { detectCornersFromLap } from './engine/corners';
 import { useTelemetrySession } from './hooks/useTelemetrySession';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { DashLayout } from './types/telemetry';
@@ -21,6 +22,36 @@ export function App() {
   const [lapsOpen, setLapsOpen] = useState(false);
   const [trackModalOpen, setTrackModalOpen] = useState(false);
   const [hwModalOpen, setHwModalOpen] = useState(false);
+
+  const liveOverlayRefLap = useMemo(() => {
+    if (session.snapshot.referenceLapNumber !== null) {
+      return (
+        session.snapshot.laps.find(
+          (l) => l.lapNumber === session.snapshot.referenceLapNumber,
+        ) ?? null
+      );
+    }
+    if (session.snapshot.referenceMode === 'track_pb' && session.trackPbLap) {
+      return session.trackPbLap;
+    }
+    return null;
+  }, [
+    session.snapshot.referenceLapNumber,
+    session.snapshot.referenceMode,
+    session.snapshot.laps,
+    session.trackPbLap,
+  ]);
+
+  const liveMapCorners = useMemo(() => {
+    const baseLap = liveOverlayRefLap ?? session.snapshot.laps[0] ?? null;
+    if (!baseLap) return undefined;
+    return detectCornersFromLap(baseLap).map((c) => ({
+      label: c.label,
+      direction: c.direction,
+      apexLat: c.apexLat,
+      apexLon: c.apexLon,
+    }));
+  }, [liveOverlayRefLap, session.snapshot.laps]);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-[1440px] flex-col gap-2.5 p-2.5 sm:p-3.5">
@@ -45,8 +76,12 @@ export function App() {
           deltaMs={session.snapshot.deltaMs}
           predictedLapMs={session.snapshot.predictedLapMs}
           referenceLapNumber={session.snapshot.referenceLapNumber}
+          referenceLabel={session.snapshot.referenceLabel}
+          referenceMode={session.snapshot.referenceMode}
+          trackPbAvailable={session.snapshot.trackPbAvailable}
           bestLapMs={session.snapshot.bestLapMs}
           isArmed={session.snapshot.isArmed}
+          onChangeReferenceMode={session.setReferenceMode}
         />
       ) : null}
 
@@ -64,6 +99,8 @@ export function App() {
             savedSessions={session.savedSessions}
             onLoadSampleSession={session.generateSampleSession}
             onSwitchToDash={() => setLayout('split')}
+            onToggleLapValid={session.toggleLapValid}
+            onToggleLapOutlap={session.toggleLapOutlap}
           />
         ) : (
           <>
@@ -99,6 +136,8 @@ export function App() {
                   sample={session.currentSample}
                   ghost={session.snapshot.ghostPosition}
                   trail={session.trail}
+                  overlayRefLap={liveOverlayRefLap}
+                  corners={liveMapCorners}
                   onDropStartFinish={session.dropStartFinishHere}
                 />
               </div>
@@ -127,6 +166,9 @@ export function App() {
         snapshot={session.snapshot}
         savedSessions={session.savedSessions}
         onSelectReferenceLap={session.setReferenceLap}
+        onToggleLapValid={session.toggleLapValid}
+        onToggleLapOutlap={session.toggleLapOutlap}
+        onDeleteSavedSession={session.deleteSavedSession}
       />
 
       <TrackSetupModal

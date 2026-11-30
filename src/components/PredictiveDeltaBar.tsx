@@ -1,11 +1,16 @@
 import { formatDelta, formatLapTime } from '../engine/formatters';
+import type { ReferenceMode } from '../types/telemetry';
 
 interface PredictiveDeltaBarProps {
   deltaMs: number | null;
   predictedLapMs: number | null;
   referenceLapNumber: number | null;
+  referenceLabel: string | null;
+  referenceMode: ReferenceMode;
+  trackPbAvailable: boolean;
   bestLapMs: number | null;
   isArmed: boolean;
+  onChangeReferenceMode?: (mode: ReferenceMode) => void;
 }
 
 const MAX_BAR_MS = 2500;
@@ -14,8 +19,12 @@ export function PredictiveDeltaBar({
   deltaMs,
   predictedLapMs,
   referenceLapNumber,
+  referenceLabel,
+  referenceMode,
+  trackPbAvailable,
   bestLapMs,
   isArmed,
+  onChangeReferenceMode,
 }: PredictiveDeltaBarProps) {
   const hasDelta = deltaMs !== null && isArmed;
   const isFaster = hasDelta && deltaMs! <= 0;
@@ -47,7 +56,7 @@ export function PredictiveDeltaBar({
           )}
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
           {predictedLapMs !== null && isArmed ? (
             <div className="flex items-baseline gap-1.5">
               <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
@@ -63,10 +72,40 @@ export function PredictiveDeltaBar({
             </div>
           ) : null}
 
-          {referenceLapNumber !== null && bestLapMs !== null ? (
+          {referenceLabel ? (
             <span className="hidden text-[11px] text-slate-400 sm:inline">
-              vs Lap {referenceLapNumber} ({formatLapTime(bestLapMs)})
+              vs {referenceLabel}
+              {referenceLapNumber !== null && bestLapMs !== null
+                ? ` (${formatLapTime(bestLapMs)})`
+                : ''}
             </span>
+          ) : null}
+
+          {trackPbAvailable && onChangeReferenceMode ? (
+            <div className="flex items-center rounded-md border border-slate-800 bg-slate-950 p-0.5 text-[10px]">
+              <button
+                type="button"
+                onClick={() => onChangeReferenceMode('session_best')}
+                className={`rounded px-1.5 py-0.5 font-semibold transition ${
+                  referenceMode === 'session_best'
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Session
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeReferenceMode('track_pb')}
+                className={`rounded px-1.5 py-0.5 font-semibold transition ${
+                  referenceMode === 'track_pb'
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Track PB
+              </button>
+            </div>
           ) : null}
         </div>
       </div>

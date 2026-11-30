@@ -1,4 +1,4 @@
-import { Download, Star, Trophy, X } from 'lucide-react';
+import { Ban, CheckCircle2, Download, Star, Trash2, Trophy, X } from 'lucide-react';
 import {
   exportLapsToCsv,
   exportLapsToGpx,
@@ -6,6 +6,7 @@ import {
   formatLapTime,
   formatSectorTime,
 } from '../engine/formatters';
+import { isLapIncluded } from '../engine/progression';
 import type {
   LapRecord,
   LiveTimingSnapshot,
@@ -20,6 +21,9 @@ interface LapListDrawerProps {
   snapshot: LiveTimingSnapshot;
   savedSessions: SavedSessionSummary[];
   onSelectReferenceLap: (lapNumber: number | null) => void;
+  onToggleLapValid?: (lapNumber: number) => void;
+  onToggleLapOutlap?: (lapNumber: number) => void;
+  onDeleteSavedSession?: (id: string) => void;
 }
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -39,6 +43,9 @@ export function LapListDrawer({
   snapshot,
   savedSessions,
   onSelectReferenceLap,
+  onToggleLapValid,
+  onToggleLapOutlap,
+  onDeleteSavedSession,
 }: LapListDrawerProps) {
   if (!open) return null;
 
@@ -142,28 +149,37 @@ export function LapListDrawer({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-900/90 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <tr>
-                    <th className="px-3 py-2.5">Ref</th>
-                    <th className="px-3 py-2.5">Lap</th>
-                    <th className="px-3 py-2.5">Time</th>
-                    <th className="px-3 py-2.5">Delta</th>
-                    <th className="px-3 py-2.5">Sectors</th>
-                    <th className="px-3 py-2.5">Vmax</th>
-                    <th className="px-3 py-2.5">Lean L/R</th>
+                    <th className="px-2.5 py-2.5">Ref</th>
+                    <th className="px-2.5 py-2.5">Lap</th>
+                    <th className="px-2.5 py-2.5">Time</th>
+                    <th className="px-2.5 py-2.5">Delta</th>
+                    <th className="px-2.5 py-2.5">Sectors</th>
+                    <th className="px-2.5 py-2.5">Vmax / Lean</th>
+                    <th className="px-2.5 py-2.5">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80 bg-slate-950/60">
                   {laps.map((lap) => {
-                    const isBest = lap.lapNumber === snapshot.bestLapNumber;
+                    const included = isLapIncluded(lap);
+                    const isBest = included && lap.lapNumber === snapshot.bestLapNumber;
                     const isRef = lap.lapNumber === snapshot.referenceLapNumber;
                     const diffMs =
-                      snapshot.bestLapMs !== null ? lap.lapTimeMs - snapshot.bestLapMs : null;
+                      included && snapshot.bestLapMs !== null
+                        ? lap.lapTimeMs - snapshot.bestLapMs
+                        : null;
 
                     return (
                       <tr
                         key={lap.lapNumber}
-                        className={isBest ? 'bg-fuchsia-500/10' : 'hover:bg-slate-900/50'}
+                        className={
+                          !included
+                            ? 'bg-slate-950/80 opacity-60'
+                            : isBest
+                              ? 'bg-fuchsia-500/10'
+                              : 'hover:bg-slate-900/50'
+                        }
                       >
-                        <td className="px-3 py-2.5">
+                        <td className="px-2.5 py-2.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -179,33 +195,76 @@ export function LapListDrawer({
                             <Star className={`h-4 w-4 ${isRef ? 'fill-current' : ''}`} />
                           </button>
                         </td>
-                        <td className="tabular-telemetry px-3 py-2.5 font-bold text-slate-200">
+                        <td className="tabular-telemetry px-2.5 py-2.5 font-bold text-slate-200">
                           L{lap.lapNumber}
                         </td>
                         <td
-                          className={`tabular-telemetry px-3 py-2.5 font-bold ${
-                            isBest ? 'text-fuchsia-300' : 'text-white'
+                          className={`tabular-telemetry px-2.5 py-2.5 font-bold ${
+                            !included
+                              ? 'line-through text-slate-400'
+                              : isBest
+                                ? 'text-fuchsia-300'
+                                : 'text-white'
                           }`}
                         >
                           {formatLapTime(lap.lapTimeMs)}
                         </td>
                         <td
-                          className={`tabular-telemetry px-3 py-2.5 font-semibold ${
-                            diffMs === null || diffMs === 0
-                              ? 'text-fuchsia-300'
-                              : 'text-rose-300'
+                          className={`tabular-telemetry px-2.5 py-2.5 font-semibold ${
+                            !included
+                              ? 'text-slate-500'
+                              : diffMs === null || diffMs === 0
+                                ? 'text-fuchsia-300'
+                                : 'text-rose-300'
                           }`}
                         >
-                          {diffMs === 0 ? 'BEST' : formatDelta(diffMs)}
+                          {!included ? 'EXCL' : diffMs === 0 ? 'BEST' : formatDelta(diffMs)}
                         </td>
-                        <td className="tabular-telemetry px-3 py-2.5 text-slate-300">
+                        <td className="tabular-telemetry px-2.5 py-2.5 text-slate-300">
                           {lap.sectorMs.map((s) => formatSectorTime(s)).join(' / ')}
                         </td>
-                        <td className="tabular-telemetry px-3 py-2.5 text-sky-300">
-                          {lap.maxSpeedKmh.toFixed(1)}
+                        <td className="tabular-telemetry px-2.5 py-2.5 text-slate-300">
+                          <span className="text-sky-300">{lap.maxSpeedKmh.toFixed(1)}</span>
+                          <span className="mx-1 text-slate-600">•</span>
+                          <span className="text-amber-300">
+                            {lap.maxLeanLeftDeg.toFixed(0)}°/{lap.maxLeanRightDeg.toFixed(0)}°
+                          </span>
                         </td>
-                        <td className="tabular-telemetry px-3 py-2.5 text-amber-300">
-                          {lap.maxLeanLeftDeg.toFixed(0)}° / {lap.maxLeanRightDeg.toFixed(0)}°
+                        <td className="px-2.5 py-2.5">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onToggleLapValid?.(lap.lapNumber)}
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase transition ${
+                                lap.valid !== false
+                                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                                  : 'border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                              }`}
+                              title="Toggle lap validity"
+                            >
+                              {lap.valid !== false ? (
+                                <>
+                                  <CheckCircle2 className="h-3 w-3" /> Valid
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="h-3 w-3" /> Invalid
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onToggleLapOutlap?.(lap.lapNumber)}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase transition ${
+                                lap.isOutlap
+                                  ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                                  : 'border-slate-700 bg-slate-900 text-slate-500 hover:text-slate-300'
+                              }`}
+                              title="Mark or unmark as Outlap"
+                            >
+                              Out
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -228,10 +287,18 @@ export function LapListDrawer({
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5 text-xs"
                   >
                     <div>
-                      <div className="font-semibold text-slate-100">{sess.trackName}</div>
+                      <div className="font-semibold text-slate-100">
+                        {sess.trackName}
+                        {sess.sessionLabel ? (
+                          <span className="ml-1.5 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                            {sess.sessionLabel}
+                          </span>
+                        ) : null}
+                      </div>
                       <div className="text-[11px] text-slate-400">
-                        {new Date(sess.createdAtIso).toLocaleString()} • {sess.lapCount} laps •
-                        Vmax {sess.maxSpeedKmh.toFixed(1)} km/h • Max Lean {sess.maxLeanDeg.toFixed(0)}°
+                        {new Date(sess.createdAtIso).toLocaleString()} •{' '}
+                        {sess.validLapCount ?? sess.lapCount}/{sess.lapCount} valid laps • Vmax{' '}
+                        {sess.maxSpeedKmh.toFixed(1)} km/h • Max Lean {sess.maxLeanDeg.toFixed(0)}°
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -245,6 +312,17 @@ export function LapListDrawer({
                       >
                         CSV
                       </button>
+                      {onDeleteSavedSession ? (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSavedSession(sess.id)}
+                          className="rounded border border-slate-800 bg-slate-900 p-1 text-slate-500 transition hover:border-rose-500/40 hover:text-rose-400"
+                          title="Delete saved session"
+                          aria-label={`Delete session ${sess.id}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 ))}

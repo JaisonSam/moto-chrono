@@ -127,13 +127,33 @@ describe('UI rendering & export smoke checks', () => {
       <ProgressionDashboard
         track={track}
         snapshot={snap}
-        savedSessions={[]}
+        savedSessions={[
+          {
+            id: 'prev-1',
+            sessionLabel: 'Stint 1',
+            createdAtIso: '2026-11-30T09:00:00Z',
+            trackId: track.id,
+            trackName: track.name,
+            source: 'sim',
+            bestLapMs: (snap.bestLapMs ?? 52000) + 900,
+            lapCount: 3,
+            validLapCount: 3,
+            maxSpeedKmh: 73,
+            maxLeanDeg: 38,
+            laps: [],
+          },
+        ]}
         onLoadSampleSession={() => {}}
         onSwitchToDash={() => {}}
+        onToggleLapValid={() => {}}
+        onToggleLapOutlap={() => {}}
       />,
     );
     expect(populatedHtml).toContain('Session Gain');
     expect(populatedHtml).toContain('Repeatability / Consistency');
+    expect(populatedHtml).toContain('Corner-by-Corner Breakdown');
+    expect(populatedHtml).toContain('Dual-Lap Line');
+    expect(populatedHtml).toContain('Cross-Stint Track Progression');
     expect(populatedHtml).toContain('Distance-Aligned Lap Comparison');
     expect(populatedHtml).toContain('Speed Trace (km/h)');
   });

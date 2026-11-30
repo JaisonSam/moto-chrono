@@ -105,12 +105,16 @@ export interface GhostPosition {
 
 export type PaceTrend = 'improving' | 'steady' | 'fading' | 'insufficient';
 
+export type ReferenceMode = 'session_best' | 'track_pb' | 'manual';
+
 export interface LapProgressionEntry {
   lapNumber: number;
   lapTimeMs: number;
-  deltaToBestMs: number;
+  valid: boolean;
+  isOutlap: boolean;
+  deltaToBestMs: number | null;
   deltaToPrevMs: number | null;
-  deltaToFirstMs: number;
+  deltaToFirstMs: number | null;
   maxSpeedKmh: number;
   maxLeanDeg: number;
   maxBrakeG: number;
@@ -128,20 +132,68 @@ export interface SectorProgression {
 }
 
 export interface RiderProgressionMetrics {
+  validLapCount: number;
   paceTrend: PaceTrend;
   slopeMsPerLap: number | null;
-  sessionGainMs: number | null; // bestLapMs - lap1Ms (negative = faster)
+  sessionGainMs: number | null; // bestLapMs - firstValidLapMs (negative = faster)
   sessionGainPct: number | null;
   consistencyScore: number | null; // 0..100
   lapSpreadMs: number | null; // std dev across valid laps
   top3SpreadMs: number | null; // best vs 3rd-best lap
   potentialGainMs: number | null; // bestLapMs - theoreticalBestMs
   weakestSectorIndex: number | null;
-  leanProgressionDeg: number | null; // bestLapMaxLean - lap1MaxLean
-  speedProgressionKmh: number | null; // bestLapVmax - lap1Vmax
-  brakeProgressionG: number | null; // bestLapMaxBrake - lap1MaxBrake
+  leanProgressionDeg: number | null; // bestLapMaxLean - firstValidMaxLean
+  speedProgressionKmh: number | null; // bestLapVmax - firstValidVmax
+  brakeProgressionG: number | null; // bestLapMaxBrake - firstValidMaxBrake
   lapEntries: LapProgressionEntry[];
   sectors: SectorProgression[];
+}
+
+export interface CornerSegmentAnalysis {
+  cornerIndex: number;
+  label: string;
+  direction: 'L' | 'R';
+  startDistM: number;
+  apexDistM: number;
+  endDistM: number;
+  apexLat: number;
+  apexLon: number;
+  entrySpeedKmh: number;
+  apexSpeedKmh: number;
+  exitSpeedKmh: number;
+  peakLeanDeg: number;
+  durationMs: number;
+}
+
+export interface CornerComparisonRow {
+  cornerIndex: number;
+  label: string;
+  direction: 'L' | 'R';
+  apexDistM: number;
+  apexLat: number;
+  apexLon: number;
+  refApexSpeedKmh: number;
+  cmpApexSpeedKmh: number;
+  apexSpeedDeltaKmh: number;
+  refPeakLeanDeg: number;
+  cmpPeakLeanDeg: number;
+  leanDeltaDeg: number;
+  refDurationMs: number;
+  cmpDurationMs: number;
+  timeDeltaMs: number; // cmpDurationMs - refDurationMs (negative = faster)
+}
+
+export interface StintProgressionEntry {
+  id: string;
+  label: string;
+  createdAtIso: string;
+  isCurrentSession: boolean;
+  bestLapMs: number | null;
+  validLapCount: number;
+  consistencyScore: number | null;
+  maxSpeedKmh: number;
+  maxLeanDeg: number;
+  deltaToPrevStintMs: number | null;
 }
 
 export interface DistanceComparisonPoint {
@@ -166,6 +218,9 @@ export interface LiveTimingSnapshot {
   bestLapNumber: number | null;
   bestLapMs: number | null;
   referenceLapNumber: number | null;
+  referenceLabel: string | null;
+  referenceMode: ReferenceMode;
+  trackPbAvailable: boolean;
   lastLapMs: number | null;
   theoreticalBestMs: number | null;
   bestSectorMs: Array<number | null>;
@@ -179,12 +234,14 @@ export interface LiveTimingSnapshot {
 
 export interface SavedSessionSummary {
   id: string;
+  sessionLabel?: string;
   createdAtIso: string;
   trackId: string;
   trackName: string;
   source: SensorSource;
   bestLapMs: number | null;
   lapCount: number;
+  validLapCount?: number;
   maxSpeedKmh: number;
   maxLeanDeg: number;
   laps: LapRecord[];

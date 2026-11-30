@@ -1,20 +1,34 @@
-import { Crosshair, Palette } from 'lucide-react';
+import { Crosshair, Layers, Palette } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { gateEndpointsLocal, latLonToLocal } from '../engine/geo';
 import type { BreadcrumbPoint } from '../hooks/useTelemetrySession';
 import type {
   GhostPosition,
+  LapRecord,
+  LapReferencePoint,
   MapColorMode,
   TelemetrySample,
   TrackDefinition,
 } from '../types/telemetry';
+
+export interface MapCornerMarker {
+  label: string;
+  direction: 'L' | 'R';
+  apexLat: number;
+  apexLon: number;
+}
 
 interface TrackMapCanvasProps {
   track: TrackDefinition;
   sample: TelemetrySample | null;
   ghost: GhostPosition | null;
   trail: BreadcrumbPoint[];
-  onDropStartFinish: () => void;
+  overlayRefLap?: LapRecord | null;
+  overlayCompareLap?: LapRecord | null;
+  corners?: MapCornerMarker[];
+  defaultDualLines?: boolean;
+  title?: string;
+  onDropStartFinish?: () => void;
 }
 
 function speedToColor(speedKmh: number): string {
@@ -40,16 +54,65 @@ function leanToColor(leanDeg: number): string {
   return '#38BDF8';
 }
 
+function drawColoredTrace(
+  ctx: CanvasRenderingContext2D,
+  points: Array<{ x: number; y: number; speedKmh: number; leanDeg: number }>,
+  toPx: (x: number, y: number) => { px: number; py: number },
+  colorMode: MapColorMode,
+  lineWidth: number,
+  fixedColor?: string,
+) {
+  if (points.length < 2) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = lineWidth;
+  for (let i = 1; i < points.length; i++) {
+    const a = toPx(points[i - 1].x, points[i - 1].y);
+    const b = toPx(points[i].x, points[i].y);
+    ctx.beginPath();
+    ctx.moveTo(a.px, a.py);
+    ctx.lineTo(b.px, b.py);
+    ctx.strokeStyle =
+      fixedColor ??
+      (colorMode === 'speed'
+        ? speedToColor(points[i].speedKmh)
+        : colorMode === 'lean'
+          ? leanToColor(points[i].leanDeg)
+          : '#38BDF8');
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function mapSamplesToLocal(
+  samples: LapReferencePoint[],
+  originLat: number,
+  originLon: number,
+) {
+  return samples.map((pt) => ({
+    ...latLonToLocal(pt.lat, pt.lon, originLat, originLon),
+    speedKmh: pt.speedKmh,
+    leanDeg: pt.leanDeg,
+  }));
+}
+
 export function TrackMapCanvas({
   track,
   sample,
   ghost,
   trail,
+  overlayRefLap,
+  overlayCompareLap,
+  corners,
+  defaultDualLines = false,
+  title = 'Track Map',
   onDropStartFinish,
 }: TrackMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [colorMode, setColorMode] = useState<MapColorMode>('speed');
+  const [showDualLines, setShowDualLines] = useState(defaultDualLines);
   const [size, setSize] = useState({ width: 420, height: 320 });
 
   useEffect(() => {
@@ -109,9 +172,20 @@ export function TrackMapCanvas({
       leanDeg: pt.leanDeg,
     }));
 
+    const refLocal =
+      overlayRefLap && overlayRefLap.samples.length >= 2
+        ? mapSamplesToLocal(overlayRefLap.samples, originLat, originLon)
+        : [];
+    const cmpLocal =
+      overlayCompareLap && overlayCompareLap.samples.length >= 2
+        ? mapSamplesToLocal(overlayCompareLap.samples, originLat, originLon)
+        : [];
+
     const allBoundsPts: Array<{ x: number; y: number }> = [
       ...centerlineLocal,
       ...trailLocal,
+      ...refLocal,
+      ...cmpLocal,
     ];
 
     if (sample) {
@@ -168,39 +242,36 @@ export function TrackMapCanvas({
       });
       if (track.mode === 'circuit') ctx.closePath();
 
-      // Asphalt outer casing
       ctx.strokeStyle = 'rgba(30, 41, 59, 0.95)';
       ctx.lineWidth = 11;
       ctx.stroke();
 
-      // Center racing line guide
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 2. Live telemetry breadcrumb trail colored by Speed / Lean / Sector
-    if (trailLocal.length >= 2) {
+    // 2. Dual-Lap Racing Line Overlay (Reference Lap + Compare/Live Trail)
+    if ((showDualLines || defaultDualLines) && refLocal.length >= 2) {
       ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 3.8;
-      for (let i = 1; i < trailLocal.length; i++) {
-        const a = toPx(trailLocal[i - 1].x, trailLocal[i - 1].y);
-        const b = toPx(trailLocal[i].x, trailLocal[i].y);
-        ctx.beginPath();
-        ctx.moveTo(a.px, a.py);
-        ctx.lineTo(b.px, b.py);
-        ctx.strokeStyle =
-          colorMode === 'speed'
-            ? speedToColor(trailLocal[i].speedKmh)
-            : colorMode === 'lean'
-              ? leanToColor(trailLocal[i].leanDeg)
-              : '#38BDF8';
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      refLocal.forEach((p, idx) => {
+        const { px, py } = toPx(p.x, p.y);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
       ctx.restore();
+    }
+
+    if (cmpLocal.length >= 2) {
+      drawColoredTrace(ctx, cmpLocal, toPx, colorMode, 3.6);
+    } else if (trailLocal.length >= 2) {
+      drawColoredTrace(ctx, trailLocal, toPx, colorMode, 3.8);
     }
 
     // 3. Timing Gates (S/F + Sectors)
@@ -220,7 +291,6 @@ export function TrackMapCanvas({
       if (!isStartFinish) ctx.setLineDash([4, 3]);
       ctx.stroke();
 
-      // Label pill next to gate
       ctx.fillStyle = isStartFinish ? '#F59E0B' : '#0EA5E9';
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
@@ -228,7 +298,30 @@ export function TrackMapCanvas({
       ctx.restore();
     }
 
-    // 4. Ghost Best-Lap Marker
+    // 4. Auto-detected Corner Apex Markers (T1, T2, ...)
+    if (corners && corners.length > 0) {
+      corners.forEach((c) => {
+        const local = latLonToLocal(c.apexLat, c.apexLon, originLat, originLon);
+        const pt = toPx(local.x, local.y);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.px, pt.py, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#0B111C';
+        ctx.strokeStyle = c.direction === 'L' ? '#38BDF8' : '#F59E0B';
+        ctx.lineWidth = 1.6;
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 8.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(c.label, pt.px, pt.py + 0.5);
+        ctx.restore();
+      });
+    }
+
+    // 5. Ghost Best-Lap Marker
     if (ghost) {
       const gLocal = latLonToLocal(ghost.lat, ghost.lon, originLat, originLon);
       const gp = toPx(gLocal.x, gLocal.y);
@@ -247,8 +340,8 @@ export function TrackMapCanvas({
       ctx.restore();
     }
 
-    // 5. Live Rider Marker + Heading Arrow
-    if (sample) {
+    // 6. Live Rider Marker + Heading Arrow
+    if (sample && cmpLocal.length === 0) {
       const rLocal = latLonToLocal(sample.lat, sample.lon, originLat, originLon);
       const rp = toPx(rLocal.x, rLocal.y);
       const headingRad = (sample.bearingDeg * Math.PI) / 180;
@@ -257,13 +350,11 @@ export function TrackMapCanvas({
       ctx.translate(rp.px, rp.py);
       ctx.rotate(headingRad);
 
-      // Outer pulse halo
       ctx.beginPath();
       ctx.arc(0, 0, 10, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
       ctx.fill();
 
-      // Directional chevron
       ctx.beginPath();
       ctx.moveTo(0, -8);
       ctx.lineTo(6, 6);
@@ -277,7 +368,19 @@ export function TrackMapCanvas({
       ctx.stroke();
       ctx.restore();
     }
-  }, [track, sample, ghost, trail, colorMode, size]);
+  }, [
+    track,
+    sample,
+    ghost,
+    trail,
+    overlayRefLap,
+    overlayCompareLap,
+    corners,
+    showDualLines,
+    defaultDualLines,
+    colorMode,
+    size,
+  ]);
 
   const cycleColorMode = () => {
     setColorMode((prev) => (prev === 'speed' ? 'lean' : prev === 'lean' ? 'sector' : 'speed'));
@@ -285,14 +388,14 @@ export function TrackMapCanvas({
 
   return (
     <section
-      aria-label="Live track map"
+      aria-label={title}
       className="telemetry-panel relative flex min-h-[250px] flex-1 flex-col overflow-hidden rounded-xl"
     >
       {/* Top Map Toolbar */}
       <div className="flex items-center justify-between border-b border-slate-800/80 px-3 py-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="display-heading font-bold uppercase tracking-wider text-slate-300">
-            Track Map
+            {title}
           </span>
           <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
             {track.mode === 'circuit' ? 'Circuit' : 'Point-to-Point'}
@@ -300,6 +403,22 @@ export function TrackMapCanvas({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {overlayRefLap && !defaultDualLines ? (
+            <button
+              type="button"
+              onClick={() => setShowDualLines((prev) => !prev)}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                showDualLines
+                  ? 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-200'
+                  : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-500'
+              }`}
+              title="Toggle Reference Lap racing line overlay"
+            >
+              <Layers className="h-3 w-3" />
+              <span>Ref Line</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={cycleColorMode}
@@ -310,16 +429,18 @@ export function TrackMapCanvas({
             <span className="capitalize">{colorMode}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onDropStartFinish}
-            disabled={!sample}
-            className="flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-            title="Set Start/Finish line at current GNSS position"
-          >
-            <Crosshair className="h-3 w-3" />
-            <span>Drop S/F</span>
-          </button>
+          {onDropStartFinish ? (
+            <button
+              type="button"
+              onClick={onDropStartFinish}
+              disabled={!sample}
+              className="flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+              title="Set Start/Finish line at current GNSS position"
+            >
+              <Crosshair className="h-3 w-3" />
+              <span>Drop S/F</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -329,18 +450,33 @@ export function TrackMapCanvas({
 
         {/* Bottom Legend Overlay */}
         <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-3 rounded-md bg-slate-950/80 px-2 py-1 text-[10px] font-medium text-slate-300 backdrop-blur-sm">
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> You
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-fuchsia-400" /> Ghost Best
-          </span>
+          {overlayCompareLap ? (
+            <span className="flex items-center gap-1">
+              <span className="h-0.5 w-3 bg-amber-400" /> Compare L{overlayCompareLap.lapNumber}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-amber-400" /> You
+            </span>
+          )}
+          {(showDualLines || defaultDualLines) && overlayRefLap ? (
+            <span className="flex items-center gap-1">
+              <span className="h-0.5 w-3 border-t border-dashed border-fuchsia-400" /> Ref L
+              {overlayRefLap.lapNumber}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-fuchsia-400" /> Ghost Best
+            </span>
+          )}
           <span className="flex items-center gap-1">
             <span className="h-0.5 w-3 bg-white" /> S/F
           </span>
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3 border-t border-dashed border-sky-400" /> Sectors
-          </span>
+          {corners && corners.length > 0 ? (
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full border border-amber-400 bg-slate-900" /> Corners
+            </span>
+          ) : null}
         </div>
       </div>
     </section>

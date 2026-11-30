@@ -7,7 +7,12 @@ import type {
   RiderProgressionMetrics,
   SavedSessionSummary,
   SectorProgression,
+  StintProgressionEntry,
 } from '../types/telemetry';
+
+export function isLapIncluded(lap: LapRecord): boolean {
+  return lap.valid !== false && !lap.isOutlap;
+}
 
 export function computeRiderProgression(
   laps: LapRecord[],
@@ -15,8 +20,24 @@ export function computeRiderProgression(
   theoreticalBestMs: number | null,
   sectorCount: number,
 ): RiderProgressionMetrics {
-  if (laps.length === 0) {
+  const validLaps = laps.filter(isLapIncluded);
+
+  if (laps.length === 0 || validLaps.length === 0) {
+    const fallbackEntries: LapProgressionEntry[] = laps.map((lap) => ({
+      lapNumber: lap.lapNumber,
+      lapTimeMs: lap.lapTimeMs,
+      valid: lap.valid !== false,
+      isOutlap: Boolean(lap.isOutlap),
+      deltaToBestMs: null,
+      deltaToPrevMs: null,
+      deltaToFirstMs: null,
+      maxSpeedKmh: lap.maxSpeedKmh,
+      maxLeanDeg: Math.max(lap.maxLeanLeftDeg, lap.maxLeanRightDeg),
+      maxBrakeG: lap.maxBrakeG,
+    }));
+
     return {
+      validLapCount: 0,
       paceTrend: 'insufficient',
       slopeMsPerLap: null,
       sessionGainMs: null,
@@ -29,7 +50,7 @@ export function computeRiderProgression(
       leanProgressionDeg: null,
       speedProgressionKmh: null,
       brakeProgressionG: null,
-      lapEntries: [],
+      lapEntries: fallbackEntries,
       sectors: Array.from({ length: sectorCount }, (_, idx) => ({
         sectorIndex: idx,
         label: `S${idx + 1}`,
@@ -43,39 +64,50 @@ export function computeRiderProgression(
     };
   }
 
-  const firstLap = laps[0];
+  const firstValid = validLaps[0];
   const resolvedBestMs =
-    bestLapMs ?? Math.min(...laps.map((l) => l.lapTimeMs));
+    bestLapMs ?? Math.min(...validLaps.map((l) => l.lapTimeMs));
   const bestLap =
-    laps.find((l) => l.lapTimeMs === resolvedBestMs) ?? firstLap;
+    validLaps.find((l) => l.lapTimeMs === resolvedBestMs) ?? firstValid;
 
-  const lapEntries: LapProgressionEntry[] = laps.map((lap, idx) => ({
-    lapNumber: lap.lapNumber,
-    lapTimeMs: lap.lapTimeMs,
-    deltaToBestMs: lap.lapTimeMs - resolvedBestMs,
-    deltaToPrevMs: idx > 0 ? lap.lapTimeMs - laps[idx - 1].lapTimeMs : null,
-    deltaToFirstMs: lap.lapTimeMs - firstLap.lapTimeMs,
-    maxSpeedKmh: lap.maxSpeedKmh,
-    maxLeanDeg: Math.max(lap.maxLeanLeftDeg, lap.maxLeanRightDeg),
-    maxBrakeG: lap.maxBrakeG,
-  }));
+  let prevValidLap: LapRecord | null = null;
+  const lapEntries: LapProgressionEntry[] = laps.map((lap) => {
+    const included = isLapIncluded(lap);
+    const deltaToPrevMs =
+      included && prevValidLap ? lap.lapTimeMs - prevValidLap.lapTimeMs : null;
+    if (included) {
+      prevValidLap = lap;
+    }
+    return {
+      lapNumber: lap.lapNumber,
+      lapTimeMs: lap.lapTimeMs,
+      valid: lap.valid !== false,
+      isOutlap: Boolean(lap.isOutlap),
+      deltaToBestMs: included ? lap.lapTimeMs - resolvedBestMs : null,
+      deltaToPrevMs,
+      deltaToFirstMs: included ? lap.lapTimeMs - firstValid.lapTimeMs : null,
+      maxSpeedKmh: lap.maxSpeedKmh,
+      maxLeanDeg: Math.max(lap.maxLeanLeftDeg, lap.maxLeanRightDeg),
+      maxBrakeG: lap.maxBrakeG,
+    };
+  });
 
-  // Linear regression slope across laps
+  // Linear regression slope across valid non-outlaps
   let slopeMsPerLap: number | null = null;
   let paceTrend: PaceTrend = 'insufficient';
   let consistencyScore: number | null = null;
   let lapSpreadMs: number | null = null;
 
-  if (laps.length >= 2) {
-    const n = laps.length;
+  if (validLaps.length >= 2) {
+    const n = validLaps.length;
     const meanI = (n - 1) / 2;
-    const meanT = laps.reduce((acc, l) => acc + l.lapTimeMs, 0) / n;
+    const meanT = validLaps.reduce((acc, l) => acc + l.lapTimeMs, 0) / n;
 
     let num = 0;
     let den = 0;
     let sqDiffSum = 0;
 
-    laps.forEach((lap, idx) => {
+    validLaps.forEach((lap, idx) => {
       const di = idx - meanI;
       const dt = lap.lapTimeMs - meanT;
       num += di * dt;
@@ -98,26 +130,26 @@ export function computeRiderProgression(
   }
 
   const top3SpreadMs =
-    laps.length >= 3
+    validLaps.length >= 3
       ? (() => {
-          const sorted = [...laps].map((l) => l.lapTimeMs).sort((a, b) => a - b);
+          const sorted = validLaps.map((l) => l.lapTimeMs).sort((a, b) => a - b);
           return sorted[2] - sorted[0];
         })()
       : null;
 
   const sessionGainMs =
-    laps.length >= 2 ? resolvedBestMs - firstLap.lapTimeMs : null;
+    validLaps.length >= 2 ? resolvedBestMs - firstValid.lapTimeMs : null;
   const sessionGainPct =
-    sessionGainMs !== null && firstLap.lapTimeMs > 0
-      ? (sessionGainMs / firstLap.lapTimeMs) * 100
+    sessionGainMs !== null && firstValid.lapTimeMs > 0
+      ? (sessionGainMs / firstValid.lapTimeMs) * 100
       : null;
 
   const potentialGainMs =
     theoreticalBestMs !== null ? Math.max(0, resolvedBestMs - theoreticalBestMs) : null;
 
-  // Sector progression analysis
+  // Sector progression analysis (valid non-outlaps only)
   const sectors: SectorProgression[] = Array.from({ length: sectorCount }, (_, idx) => {
-    const vals = laps
+    const vals = validLaps
       .map((l) => l.sectorMs[idx])
       .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
@@ -152,7 +184,7 @@ export function computeRiderProgression(
   });
 
   let weakestSectorIndex: number | null = null;
-  let maxSectorGap = 20; // ignore < 20ms noise
+  let maxSectorGap = 20;
   sectors.forEach((sec) => {
     if (sec.potentialGainMs !== null && sec.potentialGainMs > maxSectorGap) {
       maxSectorGap = sec.potentialGainMs;
@@ -160,10 +192,11 @@ export function computeRiderProgression(
     }
   });
 
-  const firstMaxLean = Math.max(firstLap.maxLeanLeftDeg, firstLap.maxLeanRightDeg);
+  const firstMaxLean = Math.max(firstValid.maxLeanLeftDeg, firstValid.maxLeanRightDeg);
   const bestMaxLean = Math.max(bestLap.maxLeanLeftDeg, bestLap.maxLeanRightDeg);
 
   return {
+    validLapCount: validLaps.length,
     paceTrend,
     slopeMsPerLap,
     sessionGainMs,
@@ -173,26 +206,31 @@ export function computeRiderProgression(
     top3SpreadMs,
     potentialGainMs,
     weakestSectorIndex,
-    leanProgressionDeg: laps.length >= 2 ? bestMaxLean - firstMaxLean : null,
-    speedProgressionKmh: laps.length >= 2 ? bestLap.maxSpeedKmh - firstLap.maxSpeedKmh : null,
-    brakeProgressionG: laps.length >= 2 ? bestLap.maxBrakeG - firstLap.maxBrakeG : null,
+    leanProgressionDeg: validLaps.length >= 2 ? bestMaxLean - firstMaxLean : null,
+    speedProgressionKmh:
+      validLaps.length >= 2 ? bestLap.maxSpeedKmh - firstValid.maxSpeedKmh : null,
+    brakeProgressionG:
+      validLaps.length >= 2 ? bestLap.maxBrakeG - firstValid.maxBrakeG : null,
     lapEntries,
     sectors,
   };
 }
 
-function interpolateSampleAtDist(
+export function interpolateLapSampleAtDist(
   samples: LapReferencePoint[],
   targetDistM: number,
-): { elapsedMs: number; speedKmh: number; leanDeg: number } {
+): { elapsedMs: number; speedKmh: number; leanDeg: number; lat: number; lon: number } {
   if (samples.length === 0) {
-    return { elapsedMs: 0, speedKmh: 0, leanDeg: 0 };
+    return { elapsedMs: 0, speedKmh: 0, leanDeg: 0, lat: 0, lon: 0 };
   }
   if (targetDistM <= samples[0].distM) {
+    const s = samples[0];
     return {
-      elapsedMs: samples[0].elapsedMs,
-      speedKmh: samples[0].speedKmh,
-      leanDeg: samples[0].leanDeg,
+      elapsedMs: s.elapsedMs,
+      speedKmh: s.speedKmh,
+      leanDeg: s.leanDeg,
+      lat: s.lat,
+      lon: s.lon,
     };
   }
   const last = samples[samples.length - 1];
@@ -201,6 +239,8 @@ function interpolateSampleAtDist(
       elapsedMs: last.elapsedMs,
       speedKmh: last.speedKmh,
       leanDeg: last.leanDeg,
+      lat: last.lat,
+      lon: last.lon,
     };
   }
 
@@ -221,6 +261,8 @@ function interpolateSampleAtDist(
     elapsedMs: a.elapsedMs + t * (b.elapsedMs - a.elapsedMs),
     speedKmh: a.speedKmh + t * (b.speedKmh - a.speedKmh),
     leanDeg: a.leanDeg + t * (b.leanDeg - a.leanDeg),
+    lat: a.lat + t * (b.lat - a.lat),
+    lon: a.lon + t * (b.lon - a.lon),
   };
 }
 
@@ -242,8 +284,8 @@ export function buildDistanceComparison(
   const points: DistanceComparisonPoint[] = [];
   const step = Math.max(4, stepMeters);
   for (let d = 0; d <= maxDist; d += step) {
-    const refPt = interpolateSampleAtDist(refLap.samples, d);
-    const cmpPt = interpolateSampleAtDist(compareLap.samples, d);
+    const refPt = interpolateLapSampleAtDist(refLap.samples, d);
+    const cmpPt = interpolateLapSampleAtDist(compareLap.samples, d);
     points.push({
       distM: Math.round(d),
       deltaMs: cmpPt.elapsedMs - refPt.elapsedMs,
@@ -262,6 +304,25 @@ export interface TrackPbSummary {
   previousPbMs: number | null;
   isNewSessionPb: boolean;
   deltaToPreviousPbMs: number | null;
+}
+
+export function findBestSavedLapForTrack(
+  trackId: string,
+  savedSessions: SavedSessionSummary[],
+): LapRecord | null {
+  let bestLap: LapRecord | null = null;
+
+  for (const sess of savedSessions) {
+    if (sess.trackId !== trackId) continue;
+    for (const lap of sess.laps) {
+      if (!isLapIncluded(lap) || lap.samples.length < 2) continue;
+      if (!bestLap || lap.lapTimeMs < bestLap.lapTimeMs) {
+        bestLap = lap;
+      }
+    }
+  }
+
+  return bestLap;
 }
 
 export function getTrackPersonalBestSummary(
@@ -300,4 +361,72 @@ export function getTrackPersonalBestSummary(
     isNewSessionPb,
     deltaToPreviousPbMs: currentSessionBestMs - previousPbMs,
   };
+}
+
+export function buildStintProgression(
+  trackId: string,
+  currentLaps: LapRecord[],
+  currentProgression: RiderProgressionMetrics,
+  currentBestLapMs: number | null,
+  savedSessions: SavedSessionSummary[],
+): StintProgressionEntry[] {
+  const pastForTrack = savedSessions
+    .filter((s) => s.trackId === trackId)
+    .slice()
+    .sort((a, b) => Date.parse(a.createdAtIso) - Date.parse(b.createdAtIso));
+
+  const entries: StintProgressionEntry[] = [];
+  let prevBestMs: number | null = null;
+
+  pastForTrack.forEach((sess, idx) => {
+    const validCount =
+      sess.validLapCount ?? sess.laps.filter(isLapIncluded).length;
+    const bestMs = sess.bestLapMs;
+    const deltaToPrevStintMs =
+      bestMs !== null && prevBestMs !== null ? bestMs - prevBestMs : null;
+    if (bestMs !== null) prevBestMs = bestMs;
+
+    entries.push({
+      id: sess.id,
+      label: sess.sessionLabel || `Stint ${idx + 1}`,
+      createdAtIso: sess.createdAtIso,
+      isCurrentSession: false,
+      bestLapMs: bestMs,
+      validLapCount: validCount,
+      consistencyScore: sess.progression?.consistencyScore ?? null,
+      maxSpeedKmh: sess.maxSpeedKmh,
+      maxLeanDeg: sess.maxLeanDeg,
+      deltaToPrevStintMs,
+    });
+  });
+
+  if (currentLaps.length > 0) {
+    const validLaps = currentLaps.filter(isLapIncluded);
+    const maxSpeed =
+      validLaps.length > 0
+        ? Math.max(...validLaps.map((l) => l.maxSpeedKmh))
+        : Math.max(...currentLaps.map((l) => l.maxSpeedKmh));
+    const maxLean =
+      validLaps.length > 0
+        ? Math.max(...validLaps.map((l) => Math.max(l.maxLeanLeftDeg, l.maxLeanRightDeg)))
+        : Math.max(...currentLaps.map((l) => Math.max(l.maxLeanLeftDeg, l.maxLeanRightDeg)));
+
+    entries.push({
+      id: 'current',
+      label: `Live Stint (${entries.length + 1})`,
+      createdAtIso: new Date().toISOString(),
+      isCurrentSession: true,
+      bestLapMs: currentBestLapMs,
+      validLapCount: currentProgression.validLapCount,
+      consistencyScore: currentProgression.consistencyScore,
+      maxSpeedKmh: maxSpeed,
+      maxLeanDeg: maxLean,
+      deltaToPrevStintMs:
+        currentBestLapMs !== null && prevBestMs !== null
+          ? currentBestLapMs - prevBestMs
+          : null,
+    });
+  }
+
+  return entries;
 }

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bearingDegBetween, haversineMeters } from '../engine/geo';
 import { LapTimerEngine } from '../engine/lapTimer';
+import { findBestSavedLapForTrack } from '../engine/progression';
 import { MotorcycleSimulator } from '../engine/simulator';
 import { BUILTIN_TRACKS, cloneTrackWithGateWidth } from '../engine/tracks';
 import type {
   HardwareTelemetrySpec,
   LiveTimingSnapshot,
   RecordingState,
+  ReferenceMode,
   SavedSessionSummary,
   SensorSource,
   TelemetrySample,
@@ -212,22 +214,25 @@ export function useTelemetrySession() {
   const stopRecording = useCallback(() => {
     const finalSnap = engineRef.current.getSnapshot(simClockMsRef.current);
     if (finalSnap.laps.length > 0) {
-      const summary: SavedSessionSummary = {
-        id: `sess_${Date.now()}`,
-        createdAtIso: new Date().toISOString(),
-        trackId: selectedTrack.id,
-        trackName: selectedTrack.name,
-        source,
-        bestLapMs: finalSnap.bestLapMs,
-        lapCount: finalSnap.laps.length,
-        maxSpeedKmh: Math.max(...finalSnap.laps.map((l) => l.maxSpeedKmh)),
-        maxLeanDeg: Math.max(
-          ...finalSnap.laps.map((l) => Math.max(l.maxLeanLeftDeg, l.maxLeanRightDeg)),
-        ),
-        laps: finalSnap.laps,
-        progression: finalSnap.progression,
-      };
       setSavedSessions((prev) => {
+        const trackCount = prev.filter((s) => s.trackId === selectedTrack.id).length;
+        const summary: SavedSessionSummary = {
+          id: `sess_${Date.now()}`,
+          sessionLabel: `Stint ${trackCount + 1}`,
+          createdAtIso: new Date().toISOString(),
+          trackId: selectedTrack.id,
+          trackName: selectedTrack.name,
+          source,
+          bestLapMs: finalSnap.bestLapMs,
+          lapCount: finalSnap.laps.length,
+          validLapCount: finalSnap.progression.validLapCount,
+          maxSpeedKmh: Math.max(...finalSnap.laps.map((l) => l.maxSpeedKmh)),
+          maxLeanDeg: Math.max(
+            ...finalSnap.laps.map((l) => Math.max(l.maxLeanLeftDeg, l.maxLeanRightDeg)),
+          ),
+          laps: finalSnap.laps,
+          progression: finalSnap.progression,
+        };
         const next = [summary, ...prev].slice(0, 20);
         persistSavedSessions(next);
         return next;
@@ -255,6 +260,29 @@ export function useTelemetrySession() {
   const setReferenceLap = useCallback((lapNumber: number | null) => {
     engineRef.current.setReferenceLap(lapNumber);
     setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
+  }, []);
+
+  const setReferenceMode = useCallback((mode: ReferenceMode) => {
+    engineRef.current.setReferenceMode(mode);
+    setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
+  }, []);
+
+  const toggleLapValid = useCallback((lapNumber: number) => {
+    engineRef.current.toggleLapValid(lapNumber);
+    setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
+  }, []);
+
+  const toggleLapOutlap = useCallback((lapNumber: number) => {
+    engineRef.current.toggleLapOutlap(lapNumber);
+    setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
+  }, []);
+
+  const deleteSavedSession = useCallback((id: string) => {
+    setSavedSessions((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      persistSavedSessions(next);
+      return next;
+    });
   }, []);
 
   const generateSampleSession = useCallback(() => {
@@ -541,6 +569,16 @@ export function useTelemetrySession() {
     };
   }, [source, recordingState, motionEnabled, ingestSample]);
 
+  const trackPbLap = findBestSavedLapForTrack(selectedTrack.id, savedSessions);
+
+  useEffect(() => {
+    engineRef.current.setExternalTrackPbLap(trackPbLap);
+    if (trackPbLap && engineRef.current.getSnapshot(simClockMsRef.current).laps.length === 0) {
+      engineRef.current.setReferenceMode('track_pb');
+    }
+    setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
+  }, [trackPbLap]);
+
   return {
     hardwareSpec: DEFAULT_HW_SPEC,
     selectedTrack,
@@ -556,6 +594,7 @@ export function useTelemetrySession() {
     trail,
     gHistory,
     savedSessions,
+    trackPbLap,
     selectTrack,
     updateGateWidth,
     dropStartFinishHere,
@@ -565,6 +604,10 @@ export function useTelemetrySession() {
     resetSession,
     triggerManualLap,
     setReferenceLap,
+    setReferenceMode,
+    toggleLapValid,
+    toggleLapOutlap,
+    deleteSavedSession,
     generateSampleSession,
     switchSource,
     enablePhoneMotionSensors,

@@ -20,14 +20,18 @@ A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **l
    - Screen Wake Lock (`useWakeLock.ts`), local session persistence (`localStorage`), CSV/GPX/JSON export (`LapListDrawer.tsx`), and live **Drop S/F Gate** creation for open-road/custom tracks.
 
 2. **Rider Progression Model & Quickview Dashboard (`Progress` view)**:
-   - Implemented in `src/engine/progression.ts` (`computeRiderProgression`, `buildDistanceComparison`, `getTrackPersonalBestSummary`) and invoked directly inside `LiveTimingSnapshot.progression`.
+   - Implemented in `src/engine/progression.ts` (`computeRiderProgression`, `buildDistanceComparison`, `getTrackPersonalBestSummary`, `buildStintProgression`) and `src/engine/corners.ts` (`detectCornersFromLap`, `compareCorners`), invoked directly inside `LiveTimingSnapshot.progression`.
    - Tracks:
-     - **Session Gain (`L1 → Best`)** & linear-regression pace trend (`improving` / `steady` / `fading`).
+     - **Lap Validity & Outlap Toggles (`valid` / `isOutlap`)**: Excludes traffic/outlap/invalid laps from Best, Consistency, Pace Trend, and Sector stats while keeping them visible.
+     - **Live Track PB Reference (`Session` vs `Track PB` toggle)**: Supports live predictive delta and ghost comparison from Lap 1 against the fastest saved lap on the active track.
+     - **Session Gain (`First Valid → Best`)** & linear-regression pace trend (`improving` / `steady` / `fading`).
      - **Best vs. Theoretical Best** (`potentialGainMs` — time left on track).
      - **Repeatability / Consistency Score (`0–100`)**, standard deviation, and Top-3 lap spread.
-     - **All-Time Track Personal Best** across saved local sessions.
+     - **Cross-Stint Track Progression & All-Time Track PB** across saved stints and active session.
+     - **Corner-by-Corner Auto-Detection & Comparison (`T1..Tn`)**: Entry/Apex/Exit speed, peak lean, and corner time delta (with trajectory-curvature fallback for GPS-only laps).
+     - **Dual-Lap Racing Line Overlay (`TrackMapCanvas.tsx`)**: Overlays Reference Lap vs. Compare Lap traces and numbered corner apex markers (`T1`, `T2`, ...) on the track map.
      - **Sector Consistency & Gain Opportunity** identifying the weakest/highest-opportunity sector.
-     - **Riding Confidence Gains (`L1 → Best`)**: Peak lean angle, top speed `Vmax`, and max braking deceleration `G`.
+     - **Riding Confidence Gains (`First Valid → Best`)**: Peak lean angle, top speed `Vmax`, and max braking deceleration `G`.
      - **Distance-Aligned Lap Comparison (`buildDistanceComparison`)**: Overlays Time Delta, Speed Trace (`km/h`), and Cornering Lean Angle (`|deg|`) every 10 m between any Reference Lap and Compare Lap.
 
 3. **Sensor Sources Supported Today**:
@@ -36,15 +40,16 @@ A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **l
    - **Telemetry Replay (`esp32_import`)**: Loads exported `.gpx` or `.json` telemetry sessions.
 
 ### Code Map (for Manual Edits in VS Code)
-- `src/types/telemetry.ts` — Core telemetry, gate, lap, and progression data types.
+- `src/types/telemetry.ts` — Core telemetry, gate, lap, corner, stint, and progression data types.
 - `src/engine/geo.ts` — Local ENU projection, Haversine, gate crossing, polyline projection.
-- `src/engine/lapTimer.ts` — Stateful lap & sector timing engine.
-- `src/engine/progression.ts` — Rider progression metrics, distance comparison, Track PB logic.
+- `src/engine/lapTimer.ts` — Stateful lap & sector timing engine (`valid`/`isOutlap` filtering + `Track PB` reference).
+- `src/engine/progression.ts` — Rider progression metrics, distance comparison, Track PB & multi-stint logic.
+- `src/engine/corners.ts` — Turn segmentation (`T1..Tn`) and corner-by-corner apex/lean/delta comparison.
 - `src/engine/tracks.ts` — Catmull-Rom spline circuits and custom open track definitions.
 - `src/engine/simulator.ts` — 10 Hz motorcycle physics simulator (~75 km/h target top speed).
 - `src/hooks/useTelemetrySession.ts` — Session state, `sim` / `phone_gps` / replay loop, `localStorage` persistence.
-- `src/components/ProgressionDashboard.tsx` — Rider Progression Quickview Dashboard + SVG overlays.
-- `src/components/TrackMapCanvas.tsx` — High-DPI Canvas track & ghost-rider renderer.
+- `src/components/ProgressionDashboard.tsx` — Rider Progression Quickview Dashboard, corner table & SVG overlays.
+- `src/components/TrackMapCanvas.tsx` — High-DPI Canvas track, dual-lap line overlay, corner markers & ghost renderer.
 
 ---
 
