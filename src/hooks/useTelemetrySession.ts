@@ -3,6 +3,11 @@ import { bearingDegBetween, haversineMeters } from '../engine/geo';
 import { LapTimerEngine } from '../engine/lapTimer';
 import { findBestSavedLapForTrack } from '../engine/progression';
 import { MotorcycleSimulator } from '../engine/simulator';
+import {
+  deleteCustomTrackFromStorage,
+  loadSavedCustomTracks,
+  persistCustomTrack,
+} from '../engine/trackDiscovery';
 import { BUILTIN_TRACKS, cloneTrackWithGateWidth } from '../engine/tracks';
 import type {
   HardwareTelemetrySpec,
@@ -74,6 +79,7 @@ export function useTelemetrySession() {
   const [gpsStatusMessage, setGpsStatusMessage] = useState<string | null>(null);
   const [motionEnabled, setMotionEnabled] = useState(false);
   const [savedSessions, setSavedSessions] = useState<SavedSessionSummary[]>(loadSavedSessions);
+  const [customTracks, setCustomTracks] = useState<TrackDefinition[]>(loadSavedCustomTracks);
 
   const simRef = useRef<MotorcycleSimulator>(new MotorcycleSimulator(selectedTrack));
   const engineRef = useRef<LapTimerEngine>(new LapTimerEngine(selectedTrack));
@@ -127,12 +133,10 @@ export function useTelemetrySession() {
     }
   }, []);
 
-  // Track switch helper
-  const selectTrack = useCallback(
-    (trackId: string, customWidth?: number) => {
+  const activateTrack = useCallback(
+    (track: TrackDefinition, customWidth?: number) => {
       const width = customWidth ?? gateWidthMeters;
-      const found = BUILTIN_TRACKS.find((t) => t.id === trackId) ?? BUILTIN_TRACKS[0];
-      const configured = cloneTrackWithGateWidth(found, width);
+      const configured = cloneTrackWithGateWidth(track, width);
       setSelectedTrack(configured);
       simRef.current.setTrack(configured);
       engineRef.current.setTrack(configured);
@@ -144,6 +148,32 @@ export function useTelemetrySession() {
     },
     [gateWidthMeters, source],
   );
+
+  // Track switch helper
+  const selectTrack = useCallback(
+    (trackId: string, customWidth?: number) => {
+      const found =
+        customTracks.find((t) => t.id === trackId) ??
+        BUILTIN_TRACKS.find((t) => t.id === trackId) ??
+        BUILTIN_TRACKS[0];
+      activateTrack(found, customWidth);
+    },
+    [activateTrack, customTracks],
+  );
+
+  const selectDiscoveredTrack = useCallback(
+    (track: TrackDefinition) => {
+      if (track.isCustom && track.id !== 'custom-open-road') {
+        setCustomTracks(persistCustomTrack(track));
+      }
+      activateTrack(track);
+    },
+    [activateTrack],
+  );
+
+  const removeCustomTrack = useCallback((trackId: string) => {
+    setCustomTracks(deleteCustomTrackFromStorage(trackId));
+  }, []);
 
   const updateGateWidth = useCallback(
     (widthMeters: number) => {
@@ -304,7 +334,7 @@ export function useTelemetrySession() {
     let lastSamp: TelemetrySample | null = null;
     let snap = engineRef.current.getSnapshot();
 
-    for (let i = 0; i < 3200; i++) {
+    for (let i = 0; i < 12000; i++) {
       const sample = simRef.current.step(100);
       if (!sample) break;
       lastSamp = sample;
@@ -594,8 +624,11 @@ export function useTelemetrySession() {
     trail,
     gHistory,
     savedSessions,
+    customTracks,
     trackPbLap,
     selectTrack,
+    selectDiscoveredTrack,
+    removeCustomTrack,
     updateGateWidth,
     dropStartFinishHere,
     startRecording,

@@ -13,6 +13,8 @@ beforeAll(() => {
   HTMLCanvasElement.prototype.getContext = (() => ({
     setTransform: () => {},
     clearRect: () => {},
+    fillRect: () => {},
+    drawImage: () => {},
     beginPath: () => {},
     moveTo: () => {},
     lineTo: () => {},
@@ -20,6 +22,7 @@ beforeAll(() => {
     stroke: () => {},
     fill: () => {},
     fillText: () => {},
+    strokeText: () => {},
     save: () => {},
     restore: () => {},
     translate: () => {},

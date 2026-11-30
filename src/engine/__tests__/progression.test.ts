@@ -15,7 +15,7 @@ describe('rider progression model', () => {
     const engine = new LapTimerEngine(track);
 
     let snap = engine.getSnapshot();
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 2800; i++) {
       const s = sim.step(100);
       if (s) snap = engine.ingestSample(s);
     }

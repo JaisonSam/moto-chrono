@@ -6,6 +6,10 @@ export type DashLayout = 'split' | 'timing' | 'map' | 'progression';
 
 export type MapColorMode = 'speed' | 'lean' | 'sector';
 
+export type MapLayerMode = 'satellite' | 'dark';
+
+export type TrackCategory = 'karting' | 'circuit' | 'hillclimb' | 'custom';
+
 export type TimingGateType = 'start_finish' | 'sector' | 'finish';
 
 export interface TimingGate {
@@ -29,12 +33,28 @@ export interface TrackDefinition {
   name: string;
   location: string;
   mode: 'circuit' | 'point_to_point';
+  category?: TrackCategory;
   lengthMeters: number;
   originLat: number;
   originLon: number;
   centerline: TrackWaypoint[];
   gates: TimingGate[];
   isCustom?: boolean;
+}
+
+export interface DiscoveredTrackCandidate {
+  id: string;
+  name: string;
+  region: string;
+  lat: number;
+  lon: number;
+  distanceKm: number;
+  lengthMeters?: number;
+  category: TrackCategory;
+  suitabilityLabel: string;
+  builtinTrackId?: string;
+  osmType?: 'way' | 'node' | 'relation';
+  osmId?: number;
 }
 
 export interface TelemetrySample {

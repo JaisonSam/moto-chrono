@@ -175,8 +175,11 @@ export function App() {
         open={trackModalOpen}
         onClose={() => setTrackModalOpen(false)}
         selectedTrack={session.selectedTrack}
+        customTracks={session.customTracks}
         gateWidthMeters={session.gateWidthMeters}
         onSelectTrack={(id) => session.selectTrack(id)}
+        onSelectDiscoveredTrack={(track) => session.selectDiscoveredTrack(track)}
+        onRemoveCustomTrack={(id) => session.removeCustomTrack(id)}
         onChangeGateWidth={session.updateGateWidth}
       />
 

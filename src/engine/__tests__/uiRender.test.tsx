@@ -14,7 +14,8 @@ describe('UI rendering & export smoke checks', () => {
   it('renders App root cleanly without runtime exceptions', () => {
     const html = renderToString(<App />);
     expect(html).toContain('MotoChrono');
-    expect(html).toContain('Kari Mini-Moto Club');
+    expect(html).toContain('Aruani Grid');
+    expect(html).toContain('Satellite');
     expect(html).toContain('START SESSION');
   });
 
@@ -47,13 +48,17 @@ describe('UI rendering & export smoke checks', () => {
         open
         onClose={() => {}}
         selectedTrack={track}
+        customTracks={[]}
         gateWidthMeters={22}
         onSelectTrack={() => {}}
+        onSelectDiscoveredTrack={() => {}}
+        onRemoveCustomTrack={() => {}}
         onChangeGateWidth={() => {}}
       />,
     );
-    expect(trackHtml).toContain('MMRT Short Club Loop');
-    expect(trackHtml).toContain('Nandi Foothill Sprint');
+    expect(trackHtml).toContain('MMRT (Madras International Circuit)');
+    expect(trackHtml).toContain('Nandi Hill Road Sprint');
+    expect(trackHtml).toContain('Find Nearby Tracks');
 
     const hwHtml = renderToString(
       <HardwareLinkModal

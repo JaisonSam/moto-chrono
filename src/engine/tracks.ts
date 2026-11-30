@@ -1,101 +1,242 @@
-import type { LocalPoint, TimingGate, TrackDefinition, TrackWaypoint } from '../types/telemetry';
-import { bearingDegBetween, haversineMeters, localToLatLon } from './geo';
+import type {
+  TimingGate,
+  TrackCategory,
+  TrackDefinition,
+  TrackWaypoint,
+} from '../types/telemetry';
+import { bearingDegBetween, haversineMeters } from './geo';
 
-function catmullRomPoint(
-  p0: LocalPoint,
-  p1: LocalPoint,
-  p2: LocalPoint,
-  p3: LocalPoint,
-  t: number,
-): LocalPoint {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  return {
-    x:
-      0.5 *
-      (2 * p1.x +
-        (-p0.x + p2.x) * t +
-        (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
-        (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
-    y:
-      0.5 *
-      (2 * p1.y +
-        (-p0.y + p2.y) * t +
-        (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
-        (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
-  };
+const KARI_COORDS: Array<[number, number]> = [
+  [10.900366, 77.047777], [10.900518, 77.048688], [10.900682, 77.049672], [10.900694, 77.049743],
+  [10.900719, 77.049896], [10.900912, 77.051048], [10.901148, 77.052463], [10.901257, 77.053115],
+  [10.901298, 77.053366], [10.901388, 77.053929], [10.901373, 77.05403], [10.90114, 77.054334],
+  [10.901012, 77.054385], [10.90044, 77.054354], [10.900289, 77.054385], [10.900202, 77.054438],
+  [10.900152, 77.054542], [10.90015, 77.054658], [10.900173, 77.054739], [10.900278, 77.054851],
+  [10.900372, 77.054892], [10.900465, 77.054898], [10.901003, 77.054766], [10.902071, 77.054079],
+  [10.902143, 77.054012], [10.902169, 77.053961], [10.90225, 77.053574], [10.902229, 77.053515],
+  [10.902198, 77.05348], [10.902158, 77.053466], [10.902108, 77.053464], [10.901892, 77.053525],
+  [10.901844, 77.053531], [10.901793, 77.053505], [10.901766, 77.053444], [10.901763, 77.053348],
+  [10.90182, 77.052584], [10.901795, 77.052435], [10.901777, 77.052338], [10.901583, 77.051339],
+  [10.901485, 77.050833], [10.901439, 77.050761], [10.901381, 77.050733], [10.901125, 77.050753],
+  [10.901062, 77.050714], [10.900945, 77.049639], [10.900972, 77.049564], [10.901098, 77.049475],
+  [10.901114, 77.049419], [10.901087, 77.049336], [10.900765, 77.048139], [10.90076, 77.048069],
+  [10.900776, 77.048022], [10.90083, 77.047986], [10.900945, 77.047914], [10.900964, 77.047856],
+  [10.900945, 77.047736], [10.900893, 77.047692], [10.90076, 77.047658], [10.90058, 77.047658],
+  [10.900443, 77.047678], [10.900383, 77.047708],
+];
+
+const MMRT_COORDS: Array<[number, number]> = [
+  [13.004868, 79.979831], [13.004567, 79.980372], [13.00445, 79.980595], [13.004433, 79.980835],
+  [13.004467, 79.981135], [13.00501, 79.983985], [13.005044, 79.984311], [13.00491, 79.984508],
+  [13.004634, 79.98456], [13.003756, 79.984448], [13.003463, 79.984457], [13.003229, 79.984646],
+  [13.003154, 79.984877], [13.003089, 79.985204], [13.002794, 79.98668], [13.002719, 79.986972],
+  [13.00256, 79.98716], [13.00225, 79.987358], [13.0021, 79.987487], [13.002016, 79.98771],
+  [13.002075, 79.987908], [13.0023, 79.988002], [13.002702, 79.988045], [13.002911, 79.988148],
+  [13.002945, 79.988396], [13.002614, 79.989658], [13.002451, 79.990276], [13.0023, 79.990457],
+  [13.002016, 79.990577], [13.001751, 79.990421], [12.999225, 79.98851], [12.998897, 79.988251],
+  [12.998763, 79.987933], [12.998738, 79.987607], [12.998805, 79.987298], [12.998956, 79.9871],
+  [12.999123, 79.986903], [12.999709, 79.98637], [13.000001, 79.986104], [13.000143, 79.986002],
+  [13.000352, 79.986019], [13.000477, 79.986165], [13.001113, 79.986894], [13.001297, 79.986946],
+  [13.001456, 79.986851], [13.001983, 79.986293], [13.002116, 79.986097], [13.002142, 79.985813],
+  [13.002134, 79.985512], [13.002234, 79.985152], [13.002393, 79.984886], [13.002618, 79.98462],
+  [13.002752, 79.984329], [13.003154, 79.981401], [13.003103, 79.98111], [13.002894, 79.980921],
+  [13.002585, 79.980835], [13.002376, 79.980664], [13.002334, 79.980423], [13.002359, 79.980114],
+  [13.002552, 79.979882], [13.003204, 79.979641], [13.003505, 79.979436], [13.003613, 79.979256],
+  [13.003672, 79.97905], [13.003797, 79.978853], [13.00399, 79.978732], [13.004249, 79.978715],
+  [13.004458, 79.978767], [13.004709, 79.97887], [13.004834, 79.979033], [13.004952, 79.979282],
+  [13.00496, 79.979548],
+];
+
+const MECO_KARTOPIA_COORDS: Array<[number, number]> = [
+  [13.115715, 77.672001], [13.115696, 77.671996], [13.11566, 77.671968], [13.115609, 77.671918],
+  [13.115557, 77.671849], [13.115502, 77.671757], [13.115427, 77.671651], [13.115393, 77.671605],
+  [13.115381, 77.671573], [13.115376, 77.671538], [13.115377, 77.671494], [13.115388, 77.671451],
+  [13.115405, 77.67141], [13.115431, 77.671395], [13.115479, 77.671395], [13.116056, 77.671532],
+  [13.116367, 77.671618], [13.117172, 77.671848], [13.117208, 77.671873], [13.117237, 77.671913],
+  [13.117258, 77.671961], [13.117261, 77.672015], [13.11724, 77.672192], [13.117219, 77.672318],
+  [13.117198, 77.672363], [13.117174, 77.672371], [13.117146, 77.672369], [13.117119, 77.672358],
+  [13.117101, 77.672334], [13.117091, 77.672304], [13.117093, 77.672251], [13.117114, 77.672122],
+  [13.117117, 77.672087], [13.117112, 77.672055], [13.117093, 77.672031], [13.11707, 77.672009],
+  [13.11702, 77.671991], [13.116477, 77.671838], [13.115962, 77.671696], [13.115893, 77.671679],
+  [13.115862, 77.671685], [13.115841, 77.671701], [13.115822, 77.671724], [13.115812, 77.671766],
+  [13.115817, 77.671798], [13.115838, 77.671826], [13.115865, 77.671844], [13.116312, 77.671975],
+  [13.11683, 77.672111], [13.116874, 77.672125], [13.116915, 77.672145], [13.116934, 77.672171],
+  [13.116948, 77.6722], [13.116949, 77.67223], [13.116936, 77.672262], [13.116908, 77.672288],
+  [13.116877, 77.67229], [13.116825, 77.672283], [13.11647, 77.672194], [13.115969, 77.67207],
+  [13.11595, 77.672136], [13.115934, 77.672217], [13.115898, 77.672391], [13.115859, 77.672619],
+  [13.115849, 77.672708], [13.115833, 77.672767], [13.115809, 77.672802], [13.115773, 77.672821],
+  [13.115715, 77.672823], [13.115564, 77.672778], [13.115316, 77.672684], [13.115268, 77.672653],
+  [13.115244, 77.672628], [13.115232, 77.672605], [13.115233, 77.672566], [13.115293, 77.672099],
+  [13.115307, 77.67206], [13.115323, 77.672039], [13.11535, 77.672028], [13.115383, 77.67202],
+  [13.115419, 77.672034], [13.115449, 77.672048], [13.115459, 77.672073], [13.115461, 77.672106],
+  [13.115443, 77.672225], [13.115437, 77.672313], [13.115421, 77.672439], [13.115423, 77.672489],
+  [13.115437, 77.672522], [13.115459, 77.672545], [13.1155, 77.672566], [13.115535, 77.672575],
+  [13.115574, 77.67257], [13.115611, 77.672554], [13.115633, 77.672535], [13.115649, 77.672494],
+  [13.115688, 77.672198], [13.115695, 77.672151],
+];
+
+const ARUANI_GRID_COORDS: Array<[number, number]> = [
+  [12.877442, 77.742186], [12.87743, 77.74217], [12.877412, 77.742139], [12.877378, 77.742124],
+  [12.877124, 77.742074], [12.876698, 77.741975], [12.876618, 77.741959], [12.876446, 77.741938],
+  [12.876356, 77.741921], [12.876256, 77.741903], [12.876191, 77.741936], [12.876159, 77.742068],
+  [12.876155, 77.742248], [12.876161, 77.742302], [12.876209, 77.742358], [12.876282, 77.74235],
+  [12.876353, 77.742298], [12.876444, 77.742285], [12.876512, 77.742265], [12.876609, 77.742283],
+  [12.876668, 77.7423], [12.87678, 77.742366], [12.876824, 77.742428], [12.876857, 77.742495],
+  [12.876867, 77.742608], [12.87681, 77.74269], [12.876739, 77.742722], [12.876661, 77.742733],
+  [12.87656, 77.74273], [12.876524, 77.742733], [12.876492, 77.742753], [12.876455, 77.742816],
+  [12.876391, 77.742942], [12.87639, 77.742959], [12.876383, 77.743066], [12.876368, 77.743224],
+  [12.876396, 77.743281], [12.876413, 77.743315], [12.876523, 77.743358], [12.876654, 77.74338],
+  [12.876734, 77.743393], [12.876821, 77.743391], [12.876912, 77.743385], [12.876966, 77.743316],
+  [12.876995, 77.74324], [12.876983, 77.743108], [12.876938, 77.742947], [12.876911, 77.742865],
+  [12.876932, 77.742744], [12.876983, 77.742642], [12.877011, 77.742616], [12.877079, 77.742589],
+  [12.877137, 77.742603], [12.877227, 77.742634], [12.877262, 77.74269], [12.877277, 77.742746],
+  [12.877273, 77.742902], [12.877222, 77.74337], [12.877237, 77.743418], [12.87726, 77.743448],
+  [12.877304, 77.743442], [12.87734, 77.743416], [12.877362, 77.743373], [12.877362, 77.743317],
+];
+
+const COASTT_COORDS: Array<[number, number]> = [
+  [11.125234, 77.183647], [11.125125, 77.183614], [11.125058, 77.18352], [11.125026, 77.183431],
+  [11.125017, 77.183308], [11.125042, 77.183144], [11.125068, 77.183059], [11.125117, 77.182974],
+  [11.125236, 77.182824], [11.125342, 77.18271], [11.125472, 77.182575], [11.125614, 77.182388],
+  [11.125692, 77.182235], [11.125758, 77.182085], [11.125758, 77.181906], [11.125736, 77.181736],
+  [11.125614, 77.181618], [11.125461, 77.181552], [11.125235, 77.181521], [11.12496, 77.181516],
+  [11.124738, 77.18155], [11.124515, 77.181646], [11.12426, 77.181847], [11.124115, 77.182048],
+  [11.124023, 77.182308], [11.123982, 77.182577], [11.123957, 77.182923], [11.123962, 77.183172],
+  [11.123999, 77.183403], [11.124076, 77.183635], [11.124182, 77.183813], [11.124299, 77.18396],
+  [11.124446, 77.184119], [11.124646, 77.184286], [11.124815, 77.184408], [11.124999, 77.184543],
+  [11.125024, 77.184561], [11.125518, 77.18494], [11.125732, 77.185119], [11.125888, 77.185308],
+  [11.12601, 77.185529], [11.126076, 77.185761], [11.126088, 77.185948], [11.126043, 77.186194],
+  [11.125996, 77.18639], [11.12589, 77.186667], [11.12576, 77.187027], [11.125718, 77.187242],
+  [11.125721, 77.187443], [11.125754, 77.187551], [11.125846, 77.18765], [11.125965, 77.187704],
+  [11.126121, 77.187743], [11.126285, 77.187732], [11.126404, 77.187715], [11.126613, 77.187658],
+  [11.126999, 77.187528], [11.127421, 77.187392], [11.127827, 77.187268], [11.128021, 77.187171],
+  [11.128144, 77.187055], [11.128219, 77.186942], [11.128319, 77.186765], [11.128394, 77.186567],
+  [11.128461, 77.186335], [11.128503, 77.186134], [11.128561, 77.18591], [11.128703, 77.185723],
+  [11.128861, 77.185607], [11.129003, 77.185562], [11.129175, 77.185579], [11.129319, 77.185621],
+  [11.129572, 77.18574], [11.129803, 77.18587], [11.129989, 77.185958], [11.1302, 77.186026],
+  [11.130303, 77.186026], [11.130422, 77.185992], [11.130536, 77.18591], [11.130619, 77.185808],
+  [11.130719, 77.185641], [11.130811, 77.185403], [11.130831, 77.185301], [11.130808, 77.185151],
+  [11.130772, 77.185044], [11.130667, 77.184953], [11.130536, 77.184851], [11.130389, 77.18476],
+  [11.130054, 77.184627], [11.129826, 77.184571], [11.129504, 77.184537], [11.128815, 77.184508],
+  [11.128226, 77.184508], [11.127942, 77.184508], [11.127809, 77.184523], [11.12764, 77.184576],
+  [11.127538, 77.184656], [11.127172, 77.185081], [11.127067, 77.185205], [11.126949, 77.185253],
+  [11.12681, 77.185253], [11.126679, 77.185218], [11.126439, 77.185094], [11.126315, 77.185014],
+  [11.126166, 77.184918], [11.125778, 77.184609], [11.125695, 77.184507], [11.12566, 77.184373],
+  [11.125665, 77.184293], [11.125682, 77.184193], [11.125728, 77.184141], [11.125787, 77.184085],
+  [11.125888, 77.184029], [11.12606, 77.183999], [11.127812, 77.183981], [11.12844, 77.183964],
+  [11.128723, 77.183992], [11.128967, 77.184037], [11.129501, 77.184145], [11.129773, 77.18419],
+  [11.129929, 77.184179], [11.130095, 77.184128], [11.13019, 77.184026], [11.130273, 77.18389],
+  [11.130345, 77.183743], [11.130373, 77.183661], [11.130391, 77.183569], [11.130394, 77.183504],
+  [11.13039, 77.183426], [11.130377, 77.183342], [11.13034, 77.183267], [11.130267, 77.183188],
+  [11.130177, 77.183147], [11.130106, 77.183131], [11.130036, 77.183136], [11.129962, 77.183154],
+  [11.129808, 77.183204], [11.129567, 77.183295], [11.129373, 77.183375], [11.129051, 77.183516],
+  [11.128767, 77.183607], [11.128528, 77.183647], [11.128201, 77.183658],
+];
+
+const NANDI_HILL_COORDS: Array<[number, number]> = [
+  [13.364034, 77.68367], [13.364351, 77.683583], [13.36449, 77.683348], [13.364548, 77.682945],
+  [13.364501, 77.68258], [13.364512, 77.68242], [13.364561, 77.682328], [13.364917, 77.681883],
+  [13.365017, 77.681828], [13.365327, 77.681817], [13.365441, 77.681764], [13.365507, 77.681629],
+  [13.365534, 77.681163], [13.365621, 77.680379], [13.36559, 77.679981], [13.365602, 77.679784],
+  [13.365706, 77.67958], [13.366034, 77.679359], [13.366333, 77.679035], [13.366705, 77.678887],
+  [13.366839, 77.678731], [13.366988, 77.678428], [13.367058, 77.678333], [13.367187, 77.678304],
+  [13.36735, 77.678322], [13.367533, 77.678274], [13.367641, 77.678152], [13.367717, 77.677959],
+  [13.367879, 77.677741], [13.368049, 77.677103], [13.3683, 77.676628], [13.368566, 77.676518],
+  [13.36871, 77.676371], [13.368813, 77.675859], [13.368749, 77.675339], [13.368822, 77.675172],
+  [13.368992, 77.67497], [13.369395, 77.674462], [13.369482, 77.674381], [13.369548, 77.674368],
+  [13.369599, 77.674404], [13.369589, 77.674462], [13.369471, 77.674566], [13.369395, 77.674719],
+];
+
+function densifyWaypoints(
+  coords: Array<[number, number]>,
+  closed: boolean,
+  maxSegMeters = 18,
+): TrackWaypoint[] {
+  const result: TrackWaypoint[] = [];
+  const count = closed ? coords.length : coords.length - 1;
+
+  for (let i = 0; i < count; i++) {
+    const [lat1, lon1] = coords[i];
+    const [lat2, lon2] = coords[(i + 1) % coords.length];
+    const dist = haversineMeters(lat1, lon1, lat2, lon2);
+    const steps = Math.max(1, Math.ceil(dist / maxSegMeters));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      result.push({
+        lat: lat1 + t * (lat2 - lat1),
+        lon: lon1 + t * (lon2 - lon1),
+      });
+    }
+  }
+
+  if (!closed && coords.length > 0) {
+    const [lastLat, lastLon] = coords[coords.length - 1];
+    result.push({ lat: lastLat, lon: lastLon });
+  }
+
+  return result;
 }
 
-function buildSplineTrack(params: {
+function findLongestSegmentMidIndex(waypoints: TrackWaypoint[]): number {
+  if (waypoints.length < 3) return 0;
+  let bestIdx = 0;
+  let bestDist = -1;
+  for (let i = 0; i < waypoints.length; i++) {
+    const a = waypoints[i];
+    const b = waypoints[(i + 1) % waypoints.length];
+    const d = haversineMeters(a.lat, a.lon, b.lat, b.lon);
+    if (d > bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export function buildTrackFromLatLonPoints(params: {
   id: string;
   name: string;
   location: string;
   mode: 'circuit' | 'point_to_point';
-  originLat: number;
-  originLon: number;
-  controlPointsM: Array<{ x: number; y: number; elev?: number }>;
-  samplesPerSegment?: number;
-  gateFractions: Array<{ id: string; label: string; type: TimingGate['type']; frac: number }>;
+  category: TrackCategory;
+  coords: Array<[number, number]>;
   gateWidthMeters?: number;
+  isCustom?: boolean;
 }): TrackDefinition {
   const {
     id,
     name,
     location,
     mode,
-    originLat,
-    originLon,
-    controlPointsM,
-    samplesPerSegment = 24,
-    gateFractions,
+    category,
+    coords,
     gateWidthMeters = 22,
+    isCustom,
   } = params;
 
-  const n = controlPointsM.length;
-  const localDense: Array<{ x: number; y: number; elev: number }> = [];
+  const isClosed = mode === 'circuit';
+  let baseWaypoints = coords.map(([lat, lon]) => ({ lat, lon }));
 
-  if (mode === 'circuit') {
-    for (let i = 0; i < n; i++) {
-      const p0 = controlPointsM[(i - 1 + n) % n];
-      const p1 = controlPointsM[i];
-      const p2 = controlPointsM[(i + 1) % n];
-      const p3 = controlPointsM[(i + 2) % n];
-      for (let s = 0; s < samplesPerSegment; s++) {
-        const t = s / samplesPerSegment;
-        const pt = catmullRomPoint(p0, p1, p2, p3, t);
-        const e1 = p1.elev ?? 0;
-        const e2 = p2.elev ?? 0;
-        localDense.push({ x: pt.x, y: pt.y, elev: e1 + (e2 - e1) * t });
-      }
-    }
-  } else {
-    for (let i = 0; i < n - 1; i++) {
-      const p0 = controlPointsM[Math.max(0, i - 1)];
-      const p1 = controlPointsM[i];
-      const p2 = controlPointsM[i + 1];
-      const p3 = controlPointsM[Math.min(n - 1, i + 2)];
-      for (let s = 0; s < samplesPerSegment; s++) {
-        const t = s / samplesPerSegment;
-        const pt = catmullRomPoint(p0, p1, p2, p3, t);
-        const e1 = p1.elev ?? 0;
-        const e2 = p2.elev ?? 0;
-        localDense.push({ x: pt.x, y: pt.y, elev: e1 + (e2 - e1) * t });
-      }
-    }
-    const last = controlPointsM[n - 1];
-    localDense.push({ x: last.x, y: last.y, elev: last.elev ?? 0 });
+  // Rotate closed circuits so Start/Finish lies along the longest straight segment
+  if (isClosed && baseWaypoints.length >= 4) {
+    const straightIdx = findLongestSegmentMidIndex(baseWaypoints);
+    baseWaypoints = [
+      ...baseWaypoints.slice(straightIdx),
+      ...baseWaypoints.slice(0, straightIdx),
+    ];
   }
 
-  const centerline: TrackWaypoint[] = localDense.map((pt) => {
-    const ll = localToLatLon(pt.x, pt.y, originLat, originLon);
-    return {
-      lat: ll.lat,
-      lon: ll.lon,
-      elevationM: Math.round(pt.elev * 10) / 10,
-    };
-  });
+  const centerline = densifyWaypoints(
+    baseWaypoints.map((w) => [w.lat, w.lon]),
+    isClosed,
+    16,
+  );
 
-  // Compute cumulative arc length
+  const originLat =
+    centerline.reduce((sum, w) => sum + w.lat, 0) / Math.max(1, centerline.length);
+  const originLon =
+    centerline.reduce((sum, w) => sum + w.lon, 0) / Math.max(1, centerline.length);
+
   const cumDist: number[] = [0];
   let totalDist = 0;
   for (let i = 1; i < centerline.length; i++) {
@@ -107,7 +248,7 @@ function buildSplineTrack(params: {
     );
     cumDist.push(totalDist);
   }
-  if (mode === 'circuit' && centerline.length > 1) {
+  if (isClosed && centerline.length > 1) {
     totalDist += haversineMeters(
       centerline[centerline.length - 1].lat,
       centerline[centerline.length - 1].lon,
@@ -116,17 +257,40 @@ function buildSplineTrack(params: {
     );
   }
 
-  // Place gates at exact arc-length fractions
+  const gateFractions: Array<{
+    id: string;
+    label: string;
+    type: TimingGate['type'];
+    frac: number;
+  }> = isClosed
+    ? [
+        { id: 'sf', label: 'S/F', type: 'start_finish', frac: 0.02 },
+        { id: 's1', label: 'S1', type: 'sector', frac: 0.35 },
+        { id: 's2', label: 'S2', type: 'sector', frac: 0.68 },
+      ]
+    : [
+        { id: 'sf', label: 'START', type: 'start_finish', frac: 0.03 },
+        { id: 's1', label: 'S1', type: 'sector', frac: 0.38 },
+        { id: 's2', label: 'S2', type: 'sector', frac: 0.7 },
+        { id: 'fin', label: 'FIN', type: 'finish', frac: 0.96 },
+      ];
+
   const gates: TimingGate[] = gateFractions.map((g) => {
     const targetM = g.frac * totalDist;
     let idx = cumDist.findIndex((d) => d >= targetM);
     if (idx < 0) idx = centerline.length - 1;
-    const prevIdx = mode === 'circuit' ? (idx - 1 + centerline.length) % centerline.length : Math.max(0, idx - 1);
-    const nextIdx =
-      mode === 'circuit' ? (idx + 1) % centerline.length : Math.min(centerline.length - 1, idx + 1);
-    const pPrev = centerline[prevIdx];
-    const pNext = centerline[nextIdx];
-    const bearingDeg = bearingDegBetween(pPrev.lat, pPrev.lon, pNext.lat, pNext.lon);
+    const prevIdx = isClosed
+      ? (idx - 1 + centerline.length) % centerline.length
+      : Math.max(0, idx - 1);
+    const nextIdx = isClosed
+      ? (idx + 1) % centerline.length
+      : Math.min(centerline.length - 1, idx + 1);
+    const bearingDeg = bearingDegBetween(
+      centerline[prevIdx].lat,
+      centerline[prevIdx].lon,
+      centerline[nextIdx].lat,
+      centerline[nextIdx].lon,
+    );
     return {
       id: g.id,
       label: g.label,
@@ -143,110 +307,84 @@ function buildSplineTrack(params: {
     name,
     location,
     mode,
+    category,
     lengthMeters: Math.round(totalDist),
     originLat,
     originLon,
     centerline,
     gates,
+    isCustom,
   };
 }
 
 export const BUILTIN_TRACKS: TrackDefinition[] = [
-  buildSplineTrack({
-    id: 'kari-mini-moto',
-    name: 'Kari Mini-Moto Club',
-    location: 'Coimbatore • 720m Technical Circuit',
+  buildTrackFromLatLonPoints({
+    id: 'aruani-grid',
+    name: 'Aruani Grid',
+    location: 'Bengaluru • 811m Karting / Mini-Moto Circuit',
     mode: 'circuit',
-    originLat: 10.9585,
-    originLon: 76.9852,
-    // Main straight at bottom moving East, sweeping T1 right/left complex, hairpin, back chicane
-    controlPointsM: [
-      { x: -75, y: -95, elev: 412 },
-      { x: 0, y: -95, elev: 412 },
-      { x: 85, y: -95, elev: 412 },
-      { x: 135, y: -55, elev: 413 },
-      { x: 120, y: 20, elev: 415 },
-      { x: 60, y: 55, elev: 416 },
-      { x: 95, y: 115, elev: 418 },
-      { x: 25, y: 155, elev: 419 },
-      { x: -55, y: 120, elev: 417 },
-      { x: -35, y: 45, elev: 415 },
-      { x: -115, y: 30, elev: 414 },
-      { x: -135, y: -50, elev: 413 },
-    ],
-    gateFractions: [
-      { id: 'sf', label: 'S/F', type: 'start_finish', frac: 0.02 },
-      { id: 's1', label: 'S1', type: 'sector', frac: 0.36 },
-      { id: 's2', label: 'S2', type: 'sector', frac: 0.69 },
-    ],
+    category: 'karting',
+    coords: ARUANI_GRID_COORDS,
   }),
-  buildSplineTrack({
-    id: 'mmrt-short-club',
-    name: 'MMRT Short Club Loop',
-    location: 'Chennai • 1.15 km Motorcycle Layout',
+  buildTrackFromLatLonPoints({
+    id: 'meco-kartopia',
+    name: 'Meco Kartopia',
+    location: 'Bengaluru • 1.16 km Karting / Mini-Moto Circuit',
     mode: 'circuit',
-    originLat: 12.9922,
-    originLon: 79.9875,
-    controlPointsM: [
-      { x: -130, y: -120, elev: 48 },
-      { x: 10, y: -120, elev: 48 },
-      { x: 155, y: -118, elev: 48 },
-      { x: 215, y: -60, elev: 49 },
-      { x: 175, y: 25, elev: 51 },
-      { x: 85, y: 40, elev: 52 },
-      { x: 115, y: 145, elev: 54 },
-      { x: 20, y: 195, elev: 55 },
-      { x: -85, y: 165, elev: 53 },
-      { x: -120, y: 75, elev: 51 },
-      { x: -190, y: 25, elev: 50 },
-      { x: -200, y: -70, elev: 49 },
-    ],
-    gateFractions: [
-      { id: 'sf', label: 'S/F', type: 'start_finish', frac: 0.02 },
-      { id: 's1', label: 'S1', type: 'sector', frac: 0.34 },
-      { id: 's2', label: 'S2', type: 'sector', frac: 0.68 },
-    ],
+    category: 'karting',
+    coords: MECO_KARTOPIA_COORDS,
   }),
-  buildSplineTrack({
+  buildTrackFromLatLonPoints({
+    id: 'kari-motor-speedway',
+    name: 'Kari Motor Speedway',
+    location: 'Coimbatore • 2.01 km Technical Circuit',
+    mode: 'circuit',
+    category: 'circuit',
+    coords: KARI_COORDS,
+  }),
+  buildTrackFromLatLonPoints({
+    id: 'coastt-coimbatore',
+    name: 'CoASTT High Performance Centre',
+    location: 'Coimbatore • 3.80 km Motorsport Circuit',
+    mode: 'circuit',
+    category: 'circuit',
+    coords: COASTT_COORDS,
+  }),
+  buildTrackFromLatLonPoints({
+    id: 'mmrt-chennai',
+    name: 'MMRT (Madras International Circuit)',
+    location: 'Chennai • 3.72 km Full Race Circuit',
+    mode: 'circuit',
+    category: 'circuit',
+    coords: MMRT_COORDS,
+  }),
+  buildTrackFromLatLonPoints({
     id: 'nandi-twisties',
-    name: 'Nandi Foothill Sprint',
-    location: 'Chikkaballapur • Point-to-Point Hillclimb',
+    name: 'Nandi Hill Road Sprint',
+    location: 'Chikkaballapur • 1.36 km Switchback Hillclimb',
     mode: 'point_to_point',
-    originLat: 13.372,
-    originLon: 77.6835,
-    controlPointsM: [
-      { x: -240, y: -200, elev: 980 },
-      { x: -140, y: -175, elev: 992 },
-      { x: -75, y: -90, elev: 1006 },
-      { x: -145, y: 10, elev: 1022 },
-      { x: -45, y: 95, elev: 1039 },
-      { x: 75, y: 45, elev: 1054 },
-      { x: 155, y: 135, elev: 1072 },
-      { x: 95, y: 235, elev: 1091 },
-      { x: 215, y: 280, elev: 1110 },
-    ],
-    gateFractions: [
-      { id: 'sf', label: 'START', type: 'start_finish', frac: 0.03 },
-      { id: 's1', label: 'S1', type: 'sector', frac: 0.38 },
-      { id: 's2', label: 'S2', type: 'sector', frac: 0.7 },
-      { id: 'fin', label: 'FIN', type: 'finish', frac: 0.97 },
-    ],
+    category: 'hillclimb',
+    coords: NANDI_HILL_COORDS,
   }),
   {
     id: 'custom-open-road',
     name: 'Open Track / Live GPS',
     location: 'Anywhere • Drop Start/Finish Gate While Riding',
     mode: 'circuit',
+    category: 'custom',
     lengthMeters: 0,
-    originLat: 10.9585,
-    originLon: 76.9852,
+    originLat: 12.8768,
+    originLon: 77.7428,
     centerline: [],
     gates: [],
     isCustom: true,
   },
 ];
 
-export function cloneTrackWithGateWidth(track: TrackDefinition, widthMeters: number): TrackDefinition {
+export function cloneTrackWithGateWidth(
+  track: TrackDefinition,
+  widthMeters: number,
+): TrackDefinition {
   return {
     ...track,
     gates: track.gates.map((g) => ({ ...g, widthMeters })),

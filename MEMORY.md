@@ -34,22 +34,29 @@ A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **l
      - **Riding Confidence Gains (`First Valid → Best`)**: Peak lean angle, top speed `Vmax`, and max braking deceleration `G`.
      - **Distance-Aligned Lap Comparison (`buildDistanceComparison`)**: Overlays Time Delta, Speed Trace (`km/h`), and Cornering Lean Angle (`|deg|`) every 10 m between any Reference Lap and Compare Lap.
 
-3. **Sensor Sources Supported Today**:
-   - **Simulated Bike Telemetry (`sim`)**: Physics-driven 10 Hz `MotorcycleSimulator` (`src/engine/simulator.ts`) modeling ~75 km/h top speed, cornering centripetal lean angles, braking/accel dynamics, and lap-to-lap pace variance across 3 built-in tracks (`Kari Mini-Moto Club`, `MMRT Short Club Loop`, `Nandi Foothill Sprint`).
+3. **Satellite Maps & Nearby Racetrack Finder**:
+   - **Esri World Imagery Satellite Layer (`src/engine/mapTiles.ts`)**: Renders Web Mercator (`EPSG:3857`) satellite tiles behind the racing line, checkered `S/F` gate, sector gates, corner apexes, ghost best-lap marker, and live rider chevron (with a 1-tap `Satellite` / `Dark` toggle and dark grid fallback offline).
+   - **Verified Real-World Circuits (`src/engine/tracks.ts`)**: `Aruani Grid` (Bengaluru, 811 m), `Meco Kartopia` (Bengaluru, 1.16 km), `Kari Motor Speedway` (Coimbatore, 2.01 km), `CoASTT High Performance Centre` (Coimbatore, 3.80 km), `MMRT` (Chennai, 3.72 km), and `Nandi Hill Road Sprint` (1.36 km), built from actual OpenStreetMap track centerlines so lines align over satellite imagery.
+   - **Find Nearby Tracks (`src/engine/trackDiscovery.ts`, `TrackSetupModal.tsx`)**: Uses GPS or city search (`Nominatim`) + `OSM API v0.6` raceway geometry extraction + `75 km/h` suitability tagging, persisting loaded tracks in `localStorage`.
+
+4. **Sensor Sources Supported Today**:
+   - **Simulated Bike Telemetry (`sim`)**: Physics-driven 10 Hz `MotorcycleSimulator` (`src/engine/simulator.ts`) modeling ~75 km/h top speed, cornering centripetal lean angles, braking/accel dynamics, and lap-to-lap pace variance across all built-in and discovered tracks.
    - **Live Phone GPS + Motion (`phone_gps`)**: Browser `navigator.geolocation.watchPosition` + optional `DeviceOrientationEvent` / `DeviceMotionEvent` (requires HTTPS on mobile browsers).
    - **Telemetry Replay (`esp32_import`)**: Loads exported `.gpx` or `.json` telemetry sessions.
 
 ### Code Map (for Manual Edits in VS Code)
-- `src/types/telemetry.ts` — Core telemetry, gate, lap, corner, stint, and progression data types.
+- `src/types/telemetry.ts` — Core telemetry, gate, lap, corner, stint, discovery, and progression data types.
 - `src/engine/geo.ts` — Local ENU projection, Haversine, gate crossing, polyline projection.
 - `src/engine/lapTimer.ts` — Stateful lap & sector timing engine (`valid`/`isOutlap` filtering + `Track PB` reference).
 - `src/engine/progression.ts` — Rider progression metrics, distance comparison, Track PB & multi-stint logic.
 - `src/engine/corners.ts` — Turn segmentation (`T1..Tn`) and corner-by-corner apex/lean/delta comparison.
-- `src/engine/tracks.ts` — Catmull-Rom spline circuits and custom open track definitions.
+- `src/engine/tracks.ts` — Real-world OSM circuits, longest-straight S/F placement, and custom open track definitions.
+- `src/engine/mapTiles.ts` — Web Mercator projection & Esri World Imagery satellite tile loader/cache.
+- `src/engine/trackDiscovery.ts` — GPS/city nearby racetrack discovery & OSM `way` geometry importer.
 - `src/engine/simulator.ts` — 10 Hz motorcycle physics simulator (~75 km/h target top speed).
 - `src/hooks/useTelemetrySession.ts` — Session state, `sim` / `phone_gps` / replay loop, `localStorage` persistence.
 - `src/components/ProgressionDashboard.tsx` — Rider Progression Quickview Dashboard, corner table & SVG overlays.
-- `src/components/TrackMapCanvas.tsx` — High-DPI Canvas track, dual-lap line overlay, corner markers & ghost renderer.
+- `src/components/TrackMapCanvas.tsx` — High-DPI Satellite + Telemetry Canvas renderer.
 
 ---
 

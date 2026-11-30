@@ -181,14 +181,29 @@ export class MotorcycleSimulator {
       sampled.push({ s: targetS, ...pt });
     }
 
+    // Smooth curvature slightly so raw OSM polygon vertices behave like smooth racing apexes
+    let curvPts = sampled.map((p) => ({ x: p.x, y: p.y }));
+    for (let pass = 0; pass < 4; pass++) {
+      curvPts = curvPts.map((p, i) => {
+        if (!isClosed && (i === 0 || i === curvPts.length - 1)) return p;
+        const prev = curvPts[(i - 1 + curvPts.length) % curvPts.length];
+        const next = curvPts[(i + 1) % curvPts.length];
+        return {
+          x: 0.25 * prev.x + 0.5 * p.x + 0.25 * next.x,
+          y: 0.25 * prev.y + 0.5 * p.y + 0.25 * next.y,
+        };
+      });
+    }
+
     const maxSpeedMs = TOP_SPEED_KMH / 3.6;
     const latGripMs2 = 8.4;
 
-    const kappas = sampled.map((_, i) => {
-      const prev = sampled[(i - 2 + sampled.length) % sampled.length];
-      const curr = sampled[i];
-      const next = sampled[(i + 2) % sampled.length];
-      if (!isClosed && (i < 2 || i >= sampled.length - 2)) return 0;
+    const kappas = curvPts.map((_, i) => {
+      const span = 4;
+      const prev = curvPts[(i - span + curvPts.length) % curvPts.length];
+      const curr = curvPts[i];
+      const next = curvPts[(i + span) % curvPts.length];
+      if (!isClosed && (i < span || i >= curvPts.length - span)) return 0;
 
       const dx1 = curr.x - prev.x;
       const dy1 = curr.y - prev.y;
@@ -202,7 +217,7 @@ export class MotorcycleSimulator {
       const avgLen = 0.5 * (len1 + len2);
       const chord = Math.hypot(next.x - prev.x, next.y - prev.y);
       if (chord < 0.2) return 0;
-      return (2 * cross) / (len1 * len2 * chord) * avgLen;
+      return ((2 * cross) / (len1 * len2 * chord)) * avgLen;
     });
 
     const speeds = kappas.map((k) => {
@@ -244,7 +259,7 @@ export class MotorcycleSimulator {
         lon: ll.lon,
         elev: pt.elev,
         kappa: kappas[i],
-        baseSpeedMs: Math.max(4.5, speeds[i]),
+        baseSpeedMs: Math.max(7.2, speeds[i]),
       };
     });
 

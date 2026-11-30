@@ -1,12 +1,13 @@
-import { Crosshair, Layers, Palette } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { gateEndpointsLocal, latLonToLocal } from '../engine/geo';
+import { Crosshair, Globe, Layers, Palette } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { gateEndpointsLocal, localToLatLon } from '../engine/geo';
+import { computeSatelliteViewport, getSatelliteTileImage } from '../engine/mapTiles';
 import type { BreadcrumbPoint } from '../hooks/useTelemetrySession';
 import type {
   GhostPosition,
   LapRecord,
-  LapReferencePoint,
   MapColorMode,
+  MapLayerMode,
   TelemetrySample,
   TrackDefinition,
 } from '../types/telemetry';
@@ -56,8 +57,8 @@ function leanToColor(leanDeg: number): string {
 
 function drawColoredTrace(
   ctx: CanvasRenderingContext2D,
-  points: Array<{ x: number; y: number; speedKmh: number; leanDeg: number }>,
-  toPx: (x: number, y: number) => { px: number; py: number },
+  points: Array<{ lat: number; lon: number; speedKmh: number; leanDeg: number }>,
+  toPx: (lat: number, lon: number) => { px: number; py: number },
   colorMode: MapColorMode,
   lineWidth: number,
   fixedColor?: string,
@@ -68,8 +69,8 @@ function drawColoredTrace(
   ctx.lineJoin = 'round';
   ctx.lineWidth = lineWidth;
   for (let i = 1; i < points.length; i++) {
-    const a = toPx(points[i - 1].x, points[i - 1].y);
-    const b = toPx(points[i].x, points[i].y);
+    const a = toPx(points[i - 1].lat, points[i - 1].lon);
+    const b = toPx(points[i].lat, points[i].lon);
     ctx.beginPath();
     ctx.moveTo(a.px, a.py);
     ctx.lineTo(b.px, b.py);
@@ -83,18 +84,6 @@ function drawColoredTrace(
     ctx.stroke();
   }
   ctx.restore();
-}
-
-function mapSamplesToLocal(
-  samples: LapReferencePoint[],
-  originLat: number,
-  originLon: number,
-) {
-  return samples.map((pt) => ({
-    ...latLonToLocal(pt.lat, pt.lon, originLat, originLon),
-    speedKmh: pt.speedKmh,
-    leanDeg: pt.leanDeg,
-  }));
 }
 
 export function TrackMapCanvas({
@@ -112,8 +101,20 @@ export function TrackMapCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [colorMode, setColorMode] = useState<MapColorMode>('speed');
+  const [mapLayer, setMapLayer] = useState<MapLayerMode>('satellite');
   const [showDualLines, setShowDualLines] = useState(defaultDualLines);
+  const [tileTick, setTileTick] = useState(0);
   const [size, setSize] = useState({ width: 420, height: 320 });
+
+  const redrawPendingRef = useRef(false);
+  const scheduleRedraw = useCallback(() => {
+    if (redrawPendingRef.current) return;
+    redrawPendingRef.current = true;
+    requestAnimationFrame(() => {
+      redrawPendingRef.current = false;
+      setTileTick((t) => t + 1);
+    });
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -143,60 +144,57 @@ export function TrackMapCanvas({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.width, size.height);
 
-    // Subtle telemetry grid background
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
-    ctx.lineWidth = 1;
-    const gridStep = 36;
-    for (let x = gridStep; x < size.width; x += gridStep) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, size.height);
-      ctx.stroke();
-    }
-    for (let y = gridStep; y < size.height; y += gridStep) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(size.width, y);
-      ctx.stroke();
-    }
-
     const originLat = track.originLat;
     const originLon = track.originLon;
 
-    const centerlineLocal = track.centerline.map((pt) =>
-      latLonToLocal(pt.lat, pt.lon, originLat, originLon),
-    );
-    const trailLocal = trail.map((pt) => ({
-      ...latLonToLocal(pt.lat, pt.lon, originLat, originLon),
-      speedKmh: pt.speedKmh,
-      leanDeg: pt.leanDeg,
-    }));
-
-    const refLocal =
-      overlayRefLap && overlayRefLap.samples.length >= 2
-        ? mapSamplesToLocal(overlayRefLap.samples, originLat, originLon)
-        : [];
-    const cmpLocal =
+    const refTrace =
+      overlayRefLap && overlayRefLap.samples.length >= 2 ? overlayRefLap.samples : [];
+    const cmpTrace =
       overlayCompareLap && overlayCompareLap.samples.length >= 2
-        ? mapSamplesToLocal(overlayCompareLap.samples, originLat, originLon)
+        ? overlayCompareLap.samples
         : [];
 
-    const allBoundsPts: Array<{ x: number; y: number }> = [
-      ...centerlineLocal,
-      ...trailLocal,
-      ...refLocal,
-      ...cmpLocal,
+    const boundsCoords: Array<{ lat: number; lon: number }> = [
+      ...track.centerline,
+      ...trail,
+      ...refTrace,
+      ...cmpTrace,
     ];
 
     if (sample) {
-      allBoundsPts.push(latLonToLocal(sample.lat, sample.lon, originLat, originLon));
+      boundsCoords.push({ lat: sample.lat, lon: sample.lon });
     }
     for (const g of track.gates) {
       const ep = gateEndpointsLocal(g, originLat, originLon);
-      allBoundsPts.push(ep.a, ep.b);
+      boundsCoords.push(
+        localToLatLon(ep.a.x, ep.a.y, originLat, originLon),
+        localToLatLon(ep.b.x, ep.b.y, originLat, originLon),
+      );
+    }
+    if (boundsCoords.length === 0 && (track.originLat !== 0 || track.originLon !== 0)) {
+      boundsCoords.push({ lat: track.originLat, lon: track.originLon });
     }
 
-    if (allBoundsPts.length === 0) {
+    const drawGrid = () => {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      ctx.lineWidth = 1;
+      const gridStep = 36;
+      for (let x = gridStep; x < size.width; x += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size.height);
+        ctx.stroke();
+      }
+      for (let y = gridStep; y < size.height; y += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size.width, y);
+        ctx.stroke();
+      }
+    };
+
+    if (boundsCoords.length === 0) {
+      drawGrid();
       ctx.fillStyle = '#64748B';
       ctx.font = '600 13px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -204,111 +202,141 @@ export function TrackMapCanvas({
       return;
     }
 
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const p of allBoundsPts) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
+    const satViewport = computeSatelliteViewport(boundsCoords, size.width, size.height, 28);
+    if (!satViewport) {
+      drawGrid();
+      return;
     }
 
-    const spanX = Math.max(40, maxX - minX);
-    const spanY = Math.max(40, maxY - minY);
-    const pad = 28;
-    const drawW = Math.max(20, size.width - pad * 2);
-    const drawH = Math.max(20, size.height - pad * 2);
-    const scale = Math.min(drawW / spanX, drawH / spanY);
-    const offsetX = size.width / 2 - ((minX + maxX) / 2) * scale;
-    const offsetY = size.height / 2 + ((minY + maxY) / 2) * scale;
+    // 1. Render Satellite Imagery (with dark grid underneath while loading / offline)
+    drawGrid();
+    let loadedTileCount = 0;
 
-    const toPx = (x: number, y: number) => ({
-      px: offsetX + x * scale,
-      py: offsetY - y * scale,
-    });
+    if (mapLayer === 'satellite') {
+      for (const tile of satViewport.tiles) {
+        const img = getSatelliteTileImage(tile.z, tile.x, tile.y, scheduleRedraw);
+        if (img) {
+          ctx.drawImage(img, tile.dx, tile.dy, tile.drawSize + 0.5, tile.drawSize + 0.5);
+          loadedTileCount += 1;
+        }
+      }
+      if (loadedTileCount > 0) {
+        // Subtle dark scrim so telemetry speed/lean traces & gates maintain strong contrast
+        ctx.fillStyle = 'rgba(8, 10, 13, 0.28)';
+        ctx.fillRect(0, 0, size.width, size.height);
+      }
+    }
 
-    // 1. Track base ribbon (if circuit/route exists)
-    if (centerlineLocal.length >= 2) {
+    const toPx = satViewport.toPx;
+
+    // 2. Track Base Ribbon (subtle guide on satellite; full ribbon on dark grid)
+    if (track.centerline.length >= 2) {
       ctx.save();
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       ctx.beginPath();
-      centerlineLocal.forEach((p, idx) => {
-        const { px, py } = toPx(p.x, p.y);
+      track.centerline.forEach((p, idx) => {
+        const { px, py } = toPx(p.lat, p.lon);
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
       if (track.mode === 'circuit') ctx.closePath();
 
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.95)';
-      ctx.lineWidth = 11;
+      ctx.strokeStyle =
+        mapLayer === 'satellite' && loadedTileCount > 0
+          ? 'rgba(15, 23, 42, 0.45)'
+          : 'rgba(30, 41, 59, 0.95)';
+      ctx.lineWidth = mapLayer === 'satellite' && loadedTileCount > 0 ? 7 : 11;
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle =
+        mapLayer === 'satellite' && loadedTileCount > 0
+          ? 'rgba(248, 250, 252, 0.45)'
+          : 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 2. Dual-Lap Racing Line Overlay (Reference Lap + Compare/Live Trail)
-    if ((showDualLines || defaultDualLines) && refLocal.length >= 2) {
+    // 3. Dual-Lap Racing Line Overlay (Reference Lap + Compare/Live Trail)
+    if ((showDualLines || defaultDualLines) && refTrace.length >= 2) {
       ctx.save();
       ctx.beginPath();
-      refLocal.forEach((p, idx) => {
-        const { px, py } = toPx(p.x, p.y);
+      refTrace.forEach((p, idx) => {
+        const { px, py } = toPx(p.lat, p.lon);
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
-      ctx.strokeStyle = 'rgba(232, 121, 249, 0.85)';
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.92)';
       ctx.lineWidth = 2.6;
       ctx.setLineDash([6, 4]);
       ctx.stroke();
       ctx.restore();
     }
 
-    if (cmpLocal.length >= 2) {
-      drawColoredTrace(ctx, cmpLocal, toPx, colorMode, 3.6);
-    } else if (trailLocal.length >= 2) {
-      drawColoredTrace(ctx, trailLocal, toPx, colorMode, 3.8);
+    if (cmpTrace.length >= 2) {
+      drawColoredTrace(ctx, cmpTrace, toPx, colorMode, 3.6);
+    } else if (trail.length >= 2) {
+      drawColoredTrace(ctx, trail, toPx, colorMode, 3.8);
     }
 
-    // 3. Timing Gates (S/F + Sectors)
+    // 4. Timing Gates (S/F Checkered + Sectors)
     for (const gate of track.gates) {
       const ep = gateEndpointsLocal(gate, originLat, originLon);
-      const pa = toPx(ep.a.x, ep.a.y);
-      const pb = toPx(ep.b.x, ep.b.y);
-      const pc = toPx(ep.center.x, ep.center.y);
+      const aLL = localToLatLon(ep.a.x, ep.a.y, originLat, originLon);
+      const bLL = localToLatLon(ep.b.x, ep.b.y, originLat, originLon);
+      const pa = toPx(aLL.lat, aLL.lon);
+      const pb = toPx(bLL.lat, bLL.lon);
+      const pc = toPx(gate.lat, gate.lon);
 
       const isStartFinish = gate.type === 'start_finish' || gate.type === 'finish';
       ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(pa.px, pa.py);
-      ctx.lineTo(pb.px, pb.py);
-      ctx.strokeStyle = isStartFinish ? '#F8FAFC' : '#38BDF8';
-      ctx.lineWidth = isStartFinish ? 3.5 : 2.2;
-      if (!isStartFinish) ctx.setLineDash([4, 3]);
-      ctx.stroke();
+      if (isStartFinish) {
+        // High-contrast checkered S/F bar
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#090D14';
+        ctx.lineWidth = 5.5;
+        ctx.stroke();
 
-      ctx.fillStyle = isStartFinish ? '#F59E0B' : '#0EA5E9';
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#F8FAFC';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(pa.px, pa.py);
+        ctx.lineTo(pb.px, pb.py);
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = isStartFinish ? '#F59E0B' : '#38BDF8';
+      ctx.strokeStyle = '#080A0D';
+      ctx.lineWidth = 3;
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
+      ctx.strokeText(gate.label, pc.px, pc.py - 10);
       ctx.fillText(gate.label, pc.px, pc.py - 10);
       ctx.restore();
     }
 
-    // 4. Auto-detected Corner Apex Markers (T1, T2, ...)
+    // 5. Auto-detected Corner Apex Markers (T1, T2, ...)
     if (corners && corners.length > 0) {
       corners.forEach((c) => {
-        const local = latLonToLocal(c.apexLat, c.apexLon, originLat, originLon);
-        const pt = toPx(local.x, local.y);
+        const pt = toPx(c.apexLat, c.apexLon);
         ctx.save();
         ctx.beginPath();
         ctx.arc(pt.px, pt.py, 9, 0, Math.PI * 2);
         ctx.fillStyle = '#0B111C';
         ctx.strokeStyle = c.direction === 'L' ? '#38BDF8' : '#F59E0B';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.8;
         ctx.fill();
         ctx.stroke();
 
@@ -321,17 +349,16 @@ export function TrackMapCanvas({
       });
     }
 
-    // 5. Ghost Best-Lap Marker
+    // 6. Ghost Best-Lap Marker
     if (ghost) {
-      const gLocal = latLonToLocal(ghost.lat, ghost.lon, originLat, originLon);
-      const gp = toPx(gLocal.x, gLocal.y);
+      const gp = toPx(ghost.lat, ghost.lon);
       ctx.save();
       ctx.beginPath();
-      ctx.arc(gp.px, gp.py, 6, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(217, 70, 239, 0.25)';
+      ctx.arc(gp.px, gp.py, 7, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(217, 70, 239, 0.3)';
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(gp.px, gp.py, 4, 0, Math.PI * 2);
+      ctx.arc(gp.px, gp.py, 4.5, 0, Math.PI * 2);
       ctx.fillStyle = '#E879F9';
       ctx.strokeStyle = '#090D14';
       ctx.lineWidth = 1.5;
@@ -340,10 +367,9 @@ export function TrackMapCanvas({
       ctx.restore();
     }
 
-    // 6. Live Rider Marker + Heading Arrow
-    if (sample && cmpLocal.length === 0) {
-      const rLocal = latLonToLocal(sample.lat, sample.lon, originLat, originLon);
-      const rp = toPx(rLocal.x, rLocal.y);
+    // 7. Live Rider Marker + Heading Arrow
+    if (sample && cmpTrace.length === 0) {
+      const rp = toPx(sample.lat, sample.lon);
       const headingRad = (sample.bearingDeg * Math.PI) / 180;
 
       ctx.save();
@@ -351,19 +377,19 @@ export function TrackMapCanvas({
       ctx.rotate(headingRad);
 
       ctx.beginPath();
-      ctx.arc(0, 0, 10, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
       ctx.fill();
 
       ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.lineTo(6, 6);
+      ctx.moveTo(0, -8.5);
+      ctx.lineTo(6.5, 6);
       ctx.lineTo(0, 3);
-      ctx.lineTo(-6, 6);
+      ctx.lineTo(-6.5, 6);
       ctx.closePath();
       ctx.fillStyle = '#F59E0B';
       ctx.strokeStyle = '#080A0D';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -379,6 +405,9 @@ export function TrackMapCanvas({
     showDualLines,
     defaultDualLines,
     colorMode,
+    mapLayer,
+    tileTick,
+    scheduleRedraw,
     size,
   ]);
 
@@ -392,7 +421,7 @@ export function TrackMapCanvas({
       className="telemetry-panel relative flex min-h-[250px] flex-1 flex-col overflow-hidden rounded-xl"
     >
       {/* Top Map Toolbar */}
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 px-3 py-2">
         <div className="flex items-center gap-2 text-xs">
           <span className="display-heading font-bold uppercase tracking-wider text-slate-300">
             {title}
@@ -402,7 +431,21 @@ export function TrackMapCanvas({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMapLayer((prev) => (prev === 'satellite' ? 'dark' : 'satellite'))}
+            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+              mapLayer === 'satellite'
+                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-500'
+            }`}
+            title="Switch between Satellite imagery and Dark grid"
+          >
+            <Globe className="h-3 w-3" />
+            <span>{mapLayer === 'satellite' ? 'Satellite' : 'Dark'}</span>
+          </button>
+
           {overlayRefLap && !defaultDualLines ? (
             <button
               type="button"
@@ -478,6 +521,12 @@ export function TrackMapCanvas({
             </span>
           ) : null}
         </div>
+
+        {mapLayer === 'satellite' ? (
+          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-slate-950/75 px-1.5 py-0.5 text-[9px] text-slate-400">
+            Esri World Imagery
+          </div>
+        ) : null}
       </div>
     </section>
   );

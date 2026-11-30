@@ -43,14 +43,14 @@ describe('LapTimerEngine + MotorcycleSimulator', () => {
     const sim = new MotorcycleSimulator(track);
     const engine = new LapTimerEngine(track);
 
-    // Simulate 160 seconds at 10 Hz (1600 steps) -> enough for 2-3 complete laps
+    // Simulate 200 seconds at 10 Hz (2000 steps) -> enough for 2+ complete laps on Aruani Grid
     let snapshot = engine.getSnapshot();
     let maxSpeedObserved = 0;
     let maxLeanObserved = 0;
     let sawNegativeOrPositiveDelta = false;
     let sawGhost = false;
 
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 2000; i++) {
       const sample = sim.step(100);
       expect(sample).not.toBeNull();
       if (!sample) continue;

@@ -12,7 +12,7 @@ describe('corner auto-detection and comparison', () => {
     const engine = new LapTimerEngine(track);
 
     let snap = engine.getSnapshot();
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 2000; i++) {
       const s = sim.step(100);
       if (s) snap = engine.ingestSample(s);
     }
@@ -39,7 +39,7 @@ describe('corner auto-detection and comparison', () => {
     const engine = new LapTimerEngine(track);
 
     let snap = engine.getSnapshot();
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1100; i++) {
       const s = sim.step(100);
       if (s) snap = engine.ingestSample({ ...s, leanDeg: 0 });
     }
@@ -57,7 +57,7 @@ describe('lap validity, Track PB Lap-1 delta, and stint progression', () => {
     const engine = new LapTimerEngine(track);
 
     let snap = engine.getSnapshot();
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 2800; i++) {
       const s = sim.step(100);
       if (s) snap = engine.ingestSample(s);
     }
