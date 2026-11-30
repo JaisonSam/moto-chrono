@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { App } from '../../App';
+
+beforeAll(() => {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
+  HTMLCanvasElement.prototype.getContext = (() => ({
+    setTransform: () => {},
+    clearRect: () => {},
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    arc: () => {},
+    stroke: () => {},
+    fill: () => {},
+    fillText: () => {},
+    save: () => {},
+    restore: () => {},
+    translate: () => {},
+    rotate: () => {},
+    closePath: () => {},
+    setLineDash: () => {},
+  })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('Full App DOM mount & interactive smoke checks', () => {
+  it('mounts App, switches to Progress, loads 4-lap demo session, and opens modals without errors', () => {
+    render(<App />);
+
+    expect(screen.getByText('MotoChrono')).toBeTruthy();
+    expect(screen.getByText('START SESSION')).toBeTruthy();
+
+    // Switch to Progress tab and load 4-lap demo
+    fireEvent.click(screen.getByTitle('Rider Progression Quickview Dashboard'));
+    fireEvent.click(screen.getByText('Load 4-Lap Demo Session'));
+
+    expect(screen.getByText(/Corner-by-Corner Breakdown/i)).toBeTruthy();
+    expect(screen.getByText(/Distance-Aligned Lap Comparison/i)).toBeTruthy();
+
+    // Open Laps drawer
+    fireEvent.click(screen.getByText('LAPS'));
+    expect(screen.getByText(/Session Laps —/i)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close laps drawer'));
+
+    // Open Hardware modal
+    fireEvent.click(screen.getByTitle(/Switch sensor source/i));
+    expect(screen.getByText(/Telemetry Source & Logger Hardware/i)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close hardware modal'));
+  });
+});

@@ -313,9 +313,9 @@ export function findBestSavedLapForTrack(
   let bestLap: LapRecord | null = null;
 
   for (const sess of savedSessions) {
-    if (sess.trackId !== trackId) continue;
+    if (sess.trackId !== trackId || !Array.isArray(sess.laps)) continue;
     for (const lap of sess.laps) {
-      if (!isLapIncluded(lap) || lap.samples.length < 2) continue;
+      if (!isLapIncluded(lap) || !Array.isArray(lap.samples) || lap.samples.length < 2) continue;
       if (!bestLap || lap.lapTimeMs < bestLap.lapTimeMs) {
         bestLap = lap;
       }
@@ -380,7 +380,8 @@ export function buildStintProgression(
 
   pastForTrack.forEach((sess, idx) => {
     const validCount =
-      sess.validLapCount ?? sess.laps.filter(isLapIncluded).length;
+      sess.validLapCount ??
+      (Array.isArray(sess.laps) ? sess.laps.filter(isLapIncluded).length : 0);
     const bestMs = sess.bestLapMs;
     const deltaToPrevStintMs =
       bestMs !== null && prevBestMs !== null ? bestMs - prevBestMs : null;
