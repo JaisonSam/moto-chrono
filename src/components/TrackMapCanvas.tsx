@@ -60,24 +60,24 @@ interface TrackMapCanvasProps {
 function speedToColor(speedKmh: number): string {
   const t = Math.max(0, Math.min(1, (speedKmh - 20) / 55));
   if (t < 0.5) {
+    // Low -> mid speed: neutral grey (#737373) -> crisp white (#FFFFFF)
     const k = t * 2;
-    const r = Math.round(239 + (245 - 239) * k);
-    const g = Math.round(68 + (158 - 68) * k);
-    const b = Math.round(68 + (11 - 68) * k);
-    return `rgb(${r},${g},${b})`;
+    const v = Math.round(115 + (255 - 115) * k);
+    return `rgb(${v},${v},${v})`;
   }
+  // Mid -> high speed: crisp white (#FFFFFF) -> racing red (#EF4444)
   const k = (t - 0.5) * 2;
-  const r = Math.round(245 + (16 - 245) * k);
-  const g = Math.round(158 + (185 - 158) * k);
-  const b = Math.round(11 + (129 - 11) * k);
+  const r = Math.round(255 + (239 - 255) * k);
+  const g = Math.round(255 + (68 - 255) * k);
+  const b = Math.round(255 + (68 - 255) * k);
   return `rgb(${r},${g},${b})`;
 }
 
 function leanToColor(leanDeg: number): string {
   const absL = Math.abs(leanDeg);
-  if (absL > 34) return '#F97316';
-  if (absL > 20) return '#F59E0B';
-  return '#38BDF8';
+  if (absL > 34) return '#EF4444';
+  if (absL > 20) return '#FFFFFF';
+  return '#A3A3A3';
 }
 
 function drawColoredTrace(
@@ -105,7 +105,7 @@ function drawColoredTrace(
         ? speedToColor(points[i].speedKmh)
         : colorMode === 'lean'
           ? leanToColor(points[i].leanDeg)
-          : '#38BDF8');
+          : '#E5E5E5');
     ctx.stroke();
   }
   ctx.restore();
@@ -258,7 +258,7 @@ export function TrackMapCanvas({
     }
 
     const drawGrid = () => {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      ctx.strokeStyle = 'rgba(163, 163, 163, 0.08)';
       ctx.lineWidth = 1;
       const gridStep = 36;
       for (let x = gridStep; x < size.width; x += gridStep) {
@@ -286,7 +286,7 @@ export function TrackMapCanvas({
 
     if (!satViewport) {
       drawGrid();
-      ctx.fillStyle = '#64748B';
+      ctx.fillStyle = '#737373';
       ctx.font = '600 13px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('Waiting for GNSS coordinates…', size.width / 2, size.height / 2);
@@ -306,7 +306,7 @@ export function TrackMapCanvas({
         }
       }
       if (loadedTileCount > 0) {
-        ctx.fillStyle = 'rgba(8, 10, 13, 0.28)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.30)';
         ctx.fillRect(0, 0, size.width, size.height);
       }
     }
@@ -328,15 +328,15 @@ export function TrackMapCanvas({
 
       ctx.strokeStyle =
         mapLayer === 'satellite' && loadedTileCount > 0
-          ? 'rgba(15, 23, 42, 0.45)'
-          : 'rgba(30, 41, 59, 0.95)';
+          ? 'rgba(10, 10, 10, 0.55)'
+          : 'rgba(38, 38, 38, 0.95)';
       ctx.lineWidth = mapLayer === 'satellite' && loadedTileCount > 0 ? 7 : 11;
       ctx.stroke();
 
       ctx.strokeStyle =
         mapLayer === 'satellite' && loadedTileCount > 0
-          ? 'rgba(248, 250, 252, 0.45)'
-          : 'rgba(148, 163, 184, 0.35)';
+          ? 'rgba(255, 255, 255, 0.45)'
+          : 'rgba(163, 163, 163, 0.38)';
       ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.restore();
@@ -351,7 +351,7 @@ export function TrackMapCanvas({
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
-      ctx.strokeStyle = 'rgba(232, 121, 249, 0.92)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.lineWidth = 2.6;
       ctx.setLineDash([6, 4]);
       ctx.stroke();
@@ -383,7 +383,7 @@ export function TrackMapCanvas({
       if (isSelected) {
         ctx.beginPath();
         ctx.arc(pc.px, pc.py, 15, 0, Math.PI * 2);
-        ctx.strokeStyle = '#FBBF24';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
         ctx.stroke();
       }
@@ -392,28 +392,28 @@ export function TrackMapCanvas({
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#064E3B';
+        ctx.strokeStyle = '#171717';
         ctx.lineWidth = 6;
         ctx.stroke();
 
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#10B981';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 3.4;
         ctx.stroke();
       } else if (isFinish) {
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#881337';
+        ctx.strokeStyle = '#450A0A';
         ctx.lineWidth = 6;
         ctx.stroke();
 
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#F43F5E';
+        ctx.strokeStyle = '#EF4444';
         ctx.lineWidth = 3.4;
         ctx.setLineDash([4, 3]);
         ctx.stroke();
@@ -421,14 +421,14 @@ export function TrackMapCanvas({
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#090D14';
+        ctx.strokeStyle = '#000000';
         ctx.lineWidth = 5.5;
         ctx.stroke();
 
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#F8FAFC';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 3.2;
         ctx.setLineDash([4, 4]);
         ctx.stroke();
@@ -436,7 +436,7 @@ export function TrackMapCanvas({
         ctx.beginPath();
         ctx.moveTo(pa.px, pa.py);
         ctx.lineTo(pb.px, pb.py);
-        ctx.strokeStyle = '#38BDF8';
+        ctx.strokeStyle = '#A3A3A3';
         ctx.lineWidth = 2.4;
         ctx.setLineDash([4, 3]);
         ctx.stroke();
@@ -451,23 +451,19 @@ export function TrackMapCanvas({
       ctx.moveTo(pc.px, pc.py);
       ctx.lineTo(pc.px + ax * 13, pc.py + ay * 13);
       ctx.strokeStyle = isSeparateStart
-        ? '#34D399'
-        : isFinish
-          ? '#FB7185'
-          : isCombinedSf
-            ? '#FBBF24'
-            : '#38BDF8';
+        ? '#FFFFFF'
+        : isFinish || isCombinedSf
+          ? '#EF4444'
+          : '#A3A3A3';
       ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.fillStyle = isSeparateStart
-        ? '#34D399'
-        : isFinish
-          ? '#FB7185'
-          : isCombinedSf
-            ? '#F59E0B'
-            : '#38BDF8';
-      ctx.strokeStyle = '#080A0D';
+        ? '#FFFFFF'
+        : isFinish || isCombinedSf
+          ? '#F87171'
+          : '#D4D4D4';
+      ctx.strokeStyle = '#000000';
       ctx.lineWidth = 3;
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
@@ -483,13 +479,13 @@ export function TrackMapCanvas({
         ctx.save();
         ctx.beginPath();
         ctx.arc(pt.px, pt.py, 9, 0, Math.PI * 2);
-        ctx.fillStyle = '#0B111C';
-        ctx.strokeStyle = c.direction === 'L' ? '#38BDF8' : '#F59E0B';
+        ctx.fillStyle = '#0A0A0A';
+        ctx.strokeStyle = c.direction === 'L' ? '#A3A3A3' : '#EF4444';
         ctx.lineWidth = 1.8;
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#F8FAFC';
+        ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 8.5px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -504,12 +500,12 @@ export function TrackMapCanvas({
       ctx.save();
       ctx.beginPath();
       ctx.arc(gp.px, gp.py, 7, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(217, 70, 239, 0.3)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.fill();
       ctx.beginPath();
       ctx.arc(gp.px, gp.py, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#E879F9';
-      ctx.strokeStyle = '#090D14';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#000000';
       ctx.lineWidth = 1.5;
       ctx.fill();
       ctx.stroke();
@@ -527,7 +523,7 @@ export function TrackMapCanvas({
 
       ctx.beginPath();
       ctx.arc(0, 0, 11, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.30)';
       ctx.fill();
 
       ctx.beginPath();
@@ -536,9 +532,9 @@ export function TrackMapCanvas({
       ctx.lineTo(0, 3);
       ctx.lineTo(-6.5, 6);
       ctx.closePath();
-      ctx.fillStyle = '#F59E0B';
-      ctx.strokeStyle = '#080A0D';
-      ctx.lineWidth = 1.6;
+      ctx.fillStyle = '#EF4444';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.4;
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -549,12 +545,12 @@ export function TrackMapCanvas({
       ctx.save();
       ctx.strokeStyle =
         activeTool === 'start'
-          ? '#10B981'
+          ? '#FFFFFF'
           : activeTool === 'finish'
-            ? '#F43F5E'
+            ? '#EF4444'
             : activeTool === 'start_finish'
-              ? '#F59E0B'
-              : '#38BDF8';
+              ? '#F87171'
+              : '#A3A3A3';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
@@ -723,12 +719,12 @@ export function TrackMapCanvas({
       className="telemetry-panel relative flex min-h-[250px] flex-1 flex-col overflow-hidden rounded-xl"
     >
       {/* Top Map Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-800/80 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-neutral-800 px-3 py-2">
         <div className="flex items-center gap-2 text-xs">
-          <span className="display-heading font-bold uppercase tracking-wider text-slate-300">
+          <span className="display-heading font-bold uppercase tracking-wider text-white">
             {title}
           </span>
-          <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+          <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-neutral-300">
             {track.mode === 'circuit' ? 'Circuit' : 'Point-to-Point'}
           </span>
         </div>
@@ -739,8 +735,8 @@ export function TrackMapCanvas({
             onClick={() => setMapLayer((prev) => (prev === 'satellite' ? 'dark' : 'satellite'))}
             className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
               mapLayer === 'satellite'
-                ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-                : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-500'
+                ? 'border-neutral-500 bg-neutral-800 text-white'
+                : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500'
             }`}
             title="Switch between Satellite imagery and Dark grid"
           >
@@ -754,8 +750,8 @@ export function TrackMapCanvas({
               onClick={() => setShowDualLines((prev) => !prev)}
               className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
                 showDualLines
-                  ? 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-200'
-                  : 'border-slate-700/80 bg-slate-900/90 text-slate-300 hover:border-slate-500'
+                  ? 'border-white/50 bg-white/15 text-white'
+                  : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500'
               }`}
               title="Toggle Reference Lap racing line overlay"
             >
@@ -767,10 +763,10 @@ export function TrackMapCanvas({
           <button
             type="button"
             onClick={cycleColorMode}
-            className="flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-amber-500/40"
+            className="flex items-center gap-1 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-[11px] font-medium text-neutral-200 transition hover:border-red-500/50"
             title="Cycle track trace color mode"
           >
-            <Palette className="h-3 w-3 text-amber-400" />
+            <Palette className="h-3 w-3 text-red-400" />
             <span className="capitalize">{colorMode}</span>
           </button>
 
@@ -786,8 +782,8 @@ export function TrackMapCanvas({
               }}
               className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
                 gateEditorOpen
-                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
-                  : 'border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                  ? 'border-red-500 bg-red-600 text-white'
+                  : 'border-red-500/40 bg-red-600/15 text-red-300 hover:bg-red-600/25'
               }`}
               title="Place separate Start, Finish, S/F, or Sector gates directly on the map"
             >
@@ -799,7 +795,7 @@ export function TrackMapCanvas({
               type="button"
               onClick={onDropStartFinish}
               disabled={!sample}
-              className="flex items-center gap-1 rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex items-center gap-1 rounded-md border border-red-500/40 bg-red-600/15 px-2 py-1 text-[11px] font-semibold text-red-300 transition hover:bg-red-600/25 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Crosshair className="h-3 w-3" />
               <span>Drop S/F</span>
@@ -810,7 +806,7 @@ export function TrackMapCanvas({
 
       {/* Interactive Gate Editor Bar */}
       {gateEditorOpen && onPlaceGate ? (
-        <div className="space-y-1.5 border-b border-slate-800/80 bg-slate-950/90 px-3 py-2 text-[11px]">
+        <div className="space-y-1.5 border-b border-neutral-800 bg-black/90 px-3 py-2 text-[11px]">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -821,8 +817,8 @@ export function TrackMapCanvas({
                 }}
                 className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
                   activeTool === 'start'
-                    ? 'border-emerald-400 bg-emerald-500 text-slate-950'
-                    : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    ? 'border-white bg-white text-black'
+                    : 'border-neutral-500 bg-neutral-800 text-white hover:border-white'
                 }`}
               >
                 <Play className="h-3 w-3 fill-current" />
@@ -837,8 +833,8 @@ export function TrackMapCanvas({
                 }}
                 className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
                   activeTool === 'finish'
-                    ? 'border-rose-400 bg-rose-500 text-white'
-                    : 'border-rose-500/40 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                    ? 'border-red-400 bg-red-600 text-white'
+                    : 'border-red-500/50 bg-red-600/20 text-red-300 hover:bg-red-600/30'
                 }`}
               >
                 <Flag className="h-3 w-3" />
@@ -853,8 +849,8 @@ export function TrackMapCanvas({
                 }}
                 className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
                   activeTool === 'start_finish'
-                    ? 'border-amber-400 bg-amber-500 text-slate-950'
-                    : 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                    ? 'border-red-400 bg-red-600 text-white'
+                    : 'border-neutral-600 bg-neutral-900 text-neutral-200 hover:border-red-500/50'
                 }`}
               >
                 <Crosshair className="h-3 w-3" />
@@ -869,8 +865,8 @@ export function TrackMapCanvas({
                 }}
                 className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
                   activeTool === 'sector'
-                    ? 'border-sky-400 bg-sky-500 text-slate-950'
-                    : 'border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+                    ? 'border-neutral-300 bg-neutral-700 text-white'
+                    : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500'
                 }`}
               >
                 <Plus className="h-3 w-3" />
@@ -886,7 +882,7 @@ export function TrackMapCanvas({
                     setActiveTool(null);
                     setStatusNote(null);
                   }}
-                  className="rounded-md border border-slate-600 bg-slate-800 px-2 py-1 font-semibold text-white hover:bg-slate-700"
+                  className="rounded-md border border-neutral-600 bg-neutral-800 px-2 py-1 font-semibold text-white hover:bg-neutral-700"
                 >
                   Drop at GPS
                 </button>
@@ -902,7 +898,7 @@ export function TrackMapCanvas({
                   setActiveTool(null);
                   setStatusNote(null);
                 }}
-                className="rounded-md border border-slate-700 px-2 py-1 text-[10px] font-semibold text-slate-400 hover:border-slate-500 hover:text-slate-200"
+                className="rounded-md border border-neutral-700 px-2 py-1 text-[10px] font-semibold text-neutral-400 hover:border-neutral-500 hover:text-white"
               >
                 Reset Gates
               </button>
@@ -919,8 +915,8 @@ export function TrackMapCanvas({
                   onClick={() => setSelectedGateId(g.id === selectedGateId ? null : g.id)}
                   className={`tabular-telemetry rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
                     selectedGateId === g.id
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                      : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                      ? 'border-red-500 bg-red-600/20 text-red-200'
+                      : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-neutral-500'
                   }`}
                 >
                   {g.label} ({Math.round(g.bearingDeg)}°)
@@ -933,7 +929,7 @@ export function TrackMapCanvas({
                 <button
                   type="button"
                   onClick={() => onRotateGate(selectedGate.id, -15)}
-                  className="flex items-center gap-0.5 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-slate-500"
+                  className="flex items-center gap-0.5 rounded border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-200 hover:border-neutral-500"
                   title="Rotate gate -15°"
                 >
                   <RotateCcw className="h-2.5 w-2.5" /> 15°
@@ -941,7 +937,7 @@ export function TrackMapCanvas({
                 <button
                   type="button"
                   onClick={() => onRotateGate(selectedGate.id, 15)}
-                  className="flex items-center gap-0.5 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-slate-500"
+                  className="flex items-center gap-0.5 rounded border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-200 hover:border-neutral-500"
                   title="Rotate gate +15°"
                 >
                   <RotateCw className="h-2.5 w-2.5" /> 15°
@@ -949,7 +945,7 @@ export function TrackMapCanvas({
                 <button
                   type="button"
                   onClick={() => onRotateGate(selectedGate.id, 180)}
-                  className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-slate-500"
+                  className="rounded border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-200 hover:border-neutral-500"
                   title="Flip direction 180°"
                 >
                   Flip
@@ -960,7 +956,7 @@ export function TrackMapCanvas({
                     onDeleteGate(selectedGate.id);
                     setSelectedGateId(null);
                   }}
-                  className="rounded border border-rose-500/40 bg-rose-500/15 p-1 text-rose-300 hover:bg-rose-500/25"
+                  className="rounded border border-red-500/50 bg-red-600/20 p-1 text-red-300 hover:bg-red-600/30"
                   title={`Remove ${selectedGate.label}`}
                 >
                   <Trash2 className="h-3 w-3" />
@@ -972,7 +968,7 @@ export function TrackMapCanvas({
       ) : null}
 
       {/* Canvas Viewport */}
-      <div ref={containerRef} className="relative min-h-[220px] w-full flex-1 bg-[#070A0F]">
+      <div ref={containerRef} className="relative min-h-[220px] w-full flex-1 bg-black">
         <canvas
           ref={canvasRef}
           onPointerDown={handleCanvasPointerDown}
@@ -986,7 +982,7 @@ export function TrackMapCanvas({
 
         {/* Active Placement Instruction Pill */}
         {activeTool || statusNote ? (
-          <div className="absolute top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-500/50 bg-slate-950/90 px-3 py-1 text-[11px] font-semibold text-amber-200 shadow-lg backdrop-blur-sm">
+          <div className="absolute top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-red-500/50 bg-black/90 px-3 py-1 text-[11px] font-semibold text-white shadow-lg backdrop-blur-sm">
             <span>{statusNote || `Tap map to place ${activeTool?.toUpperCase()}`}</span>
             <button
               type="button"
@@ -994,7 +990,7 @@ export function TrackMapCanvas({
                 setActiveTool(null);
                 setStatusNote(null);
               }}
-              className="inline-flex items-center gap-0.5 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-white hover:bg-slate-700"
+              className="inline-flex items-center gap-0.5 rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] text-white hover:bg-neutral-700"
             >
               <Check className="h-2.5 w-2.5" /> Cancel
             </button>
@@ -1006,7 +1002,7 @@ export function TrackMapCanvas({
           <button
             type="button"
             onClick={() => adjustZoom(0.7)}
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/85 text-slate-200 backdrop-blur-xs hover:border-slate-500"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-700 bg-black/85 text-white backdrop-blur-xs hover:border-red-500/50"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -1015,7 +1011,7 @@ export function TrackMapCanvas({
           <button
             type="button"
             onClick={() => adjustZoom(-0.7)}
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/85 text-slate-200 backdrop-blur-xs hover:border-slate-500"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-700 bg-black/85 text-white backdrop-blur-xs hover:border-red-500/50"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -1025,7 +1021,7 @@ export function TrackMapCanvas({
             <button
               type="button"
               onClick={() => setManualView(null)}
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-amber-500/50 bg-slate-950/85 text-amber-300 backdrop-blur-xs hover:border-amber-400"
+              className="flex h-7 w-7 items-center justify-center rounded-md border border-red-500/60 bg-black/85 text-red-400 backdrop-blur-xs hover:border-red-400"
               title="Fit track to screen"
               aria-label="Fit track"
             >
@@ -1035,7 +1031,7 @@ export function TrackMapCanvas({
           <button
             type="button"
             onClick={centerOnMyGps}
-            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700/80 bg-slate-950/85 text-emerald-300 backdrop-blur-xs hover:border-emerald-500/60"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-neutral-700 bg-black/85 text-red-400 backdrop-blur-xs hover:border-red-500/60"
             title="Center map on my current GPS location"
             aria-label="Center map on GPS"
           >
@@ -1044,33 +1040,33 @@ export function TrackMapCanvas({
         </div>
 
         {/* Bottom Legend Overlay */}
-        <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-2.5 rounded-md bg-slate-950/80 px-2 py-1 text-[10px] font-medium text-slate-300 backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-2.5 rounded-md bg-black/85 px-2 py-1 text-[10px] font-medium text-neutral-300 backdrop-blur-sm">
           {overlayCompareLap ? (
             <span className="flex items-center gap-1">
-              <span className="h-0.5 w-3 bg-amber-400" /> Compare L{overlayCompareLap.lapNumber}
+              <span className="h-0.5 w-3 bg-red-500" /> Compare L{overlayCompareLap.lapNumber}
             </span>
           ) : (
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-amber-400" /> You
+              <span className="h-2 w-2 rounded-full bg-red-500" /> You
             </span>
           )}
           {(showDualLines || defaultDualLines) && overlayRefLap ? (
             <span className="flex items-center gap-1">
-              <span className="h-0.5 w-3 border-t border-dashed border-fuchsia-400" /> Ref L
+              <span className="h-0.5 w-3 border-t border-dashed border-white" /> Ref L
               {overlayRefLap.lapNumber}
             </span>
           ) : (
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-fuchsia-400" /> Ghost
+              <span className="h-2 w-2 rounded-full bg-white" /> Ghost
             </span>
           )}
           {track.mode === 'point_to_point' ? (
             <>
               <span className="flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-emerald-400" /> Start
+                <span className="h-0.5 w-3 bg-white" /> Start
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-rose-400" /> Finish
+                <span className="h-0.5 w-3 bg-red-500" /> Finish
               </span>
             </>
           ) : (
@@ -1080,13 +1076,13 @@ export function TrackMapCanvas({
           )}
           {corners && corners.length > 0 ? (
             <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full border border-amber-400 bg-slate-900" /> Corners
+              <span className="h-2 w-2 rounded-full border border-red-500 bg-neutral-900" /> Corners
             </span>
           ) : null}
         </div>
 
         {mapLayer === 'satellite' ? (
-          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-slate-950/75 px-1.5 py-0.5 text-[9px] text-slate-400">
+          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-black/80 px-1.5 py-0.5 text-[9px] text-neutral-400">
             Esri World Imagery
           </div>
         ) : null}

@@ -1,6 +1,6 @@
 # Project Memory: MotoChrono & Motorcycle Telemetry Logger
 
-**Last updated:** 30 November 2026  
+**Last updated:** 1 December 2026  
 **Workspace:** `/Users/jaisappi/Developer/moto-chrono`  
 **GitHub Repository:** `https://github.com/JaisonSam/moto-chrono`  
 **Live Vercel App:** `https://moto-chrono.vercel.app`  
@@ -10,7 +10,7 @@
 
 ## 1. Software Application: MotoChrono (Implemented)
 
-A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **live motorcycle lap timing** and **rider progression quickview analytics**.
+A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **live motorcycle lap timing** and **rider progression quickview analytics**, styled in a high-contrast motorsport palette (pure black `#000000` background, neutral grey `.telemetry-panel` foreground surfaces, and white + racing red telemetry accents).
 
 ### Core Capabilities
 1. **Live Lap Timing Dash (`Split`, `Dash`, `Map` views)**:

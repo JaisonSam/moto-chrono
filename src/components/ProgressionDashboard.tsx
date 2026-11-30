@@ -117,13 +117,13 @@ export function ProgressionDashboard({
         aria-label="Rider progression empty state"
         className="telemetry-panel flex flex-1 flex-col items-center justify-center rounded-xl p-8 text-center"
       >
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600/20 text-red-500 ring-1 ring-red-500/40">
           <TrendingUp className="h-6 w-6" />
         </div>
         <h2 className="display-heading text-lg font-bold uppercase tracking-wider text-white">
           Rider Progression Quickview
         </h2>
-        <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-400 sm:text-sm">
+        <p className="mt-1.5 max-w-md text-xs leading-relaxed text-neutral-400 sm:text-sm">
           Complete at least 1–2 laps to unlock lap-over-lap pace gain, consistency scoring,
           corner-by-corner apex analysis, dual-lap racing line overlay, and stint progression.
         </p>
@@ -132,7 +132,7 @@ export function ProgressionDashboard({
           <button
             type="button"
             onClick={onLoadSampleSession}
-            className="flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-slate-950 transition hover:bg-emerald-400"
+            className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white transition hover:bg-red-500"
           >
             <Sparkles className="h-4 w-4" />
             <span>Load 4-Lap Demo Session</span>
@@ -140,7 +140,7 @@ export function ProgressionDashboard({
           <button
             type="button"
             onClick={onSwitchToDash}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-200 transition hover:border-slate-500"
+            className="rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:border-neutral-500"
           >
             Back to Live Dash
           </button>
@@ -163,12 +163,12 @@ export function ProgressionDashboard({
 
   const trendBadge =
     prog.paceTrend === 'improving'
-      ? { label: 'Improving', cls: 'bg-emerald-500/20 text-emerald-300 ring-emerald-500/40', Icon: TrendingDown }
+      ? { label: 'Improving', cls: 'bg-white/15 text-white ring-white/30', Icon: TrendingDown }
       : prog.paceTrend === 'fading'
-        ? { label: 'Fading Pace', cls: 'bg-rose-500/20 text-rose-300 ring-rose-500/40', Icon: TrendingUp }
+        ? { label: 'Fading Pace', cls: 'bg-red-600/20 text-red-300 ring-red-500/40', Icon: TrendingUp }
         : prog.paceTrend === 'steady'
-          ? { label: 'Steady Pace', cls: 'bg-sky-500/20 text-sky-300 ring-sky-500/40', Icon: Activity }
-          : { label: 'Baseline', cls: 'bg-slate-800 text-slate-300 ring-slate-700', Icon: Activity };
+          ? { label: 'Steady Pace', cls: 'bg-neutral-800 text-neutral-200 ring-neutral-600', Icon: Activity }
+          : { label: 'Baseline', cls: 'bg-neutral-900 text-neutral-300 ring-neutral-700', Icon: Activity };
 
   const TrendIcon = trendBadge.Icon;
 
@@ -181,7 +181,7 @@ export function ProgressionDashboard({
       >
         {/* KPI 1: Session Pace Gain */}
         <div className="telemetry-panel rounded-xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             <span>Session Gain (L{firstValidLap.lapNumber} → Best)</span>
             <span
               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ${trendBadge.cls}`}
@@ -194,19 +194,19 @@ export function ProgressionDashboard({
             <span
               className={`tabular-telemetry text-3xl font-extrabold leading-none ${
                 prog.sessionGainMs !== null && prog.sessionGainMs < 0
-                  ? 'text-emerald-400'
-                  : 'text-slate-100'
+                  ? 'text-white'
+                  : 'text-neutral-200'
               }`}
             >
               {prog.sessionGainMs !== null ? `${formatDelta(prog.sessionGainMs)}s` : 'Baseline'}
             </span>
             {prog.sessionGainPct !== null ? (
-              <span className="tabular-telemetry text-xs font-semibold text-emerald-300">
+              <span className="tabular-telemetry text-xs font-semibold text-neutral-300">
                 ({prog.sessionGainPct.toFixed(1)}%)
               </span>
             ) : null}
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-400 tabular-telemetry">
+          <div className="mt-1.5 text-[11px] text-neutral-400 tabular-telemetry">
             {prog.slopeMsPerLap !== null
               ? `Avg slope: ${formatDelta(prog.slopeMsPerLap)}s / lap • ${prog.validLapCount}/${laps.length} valid`
               : `${prog.validLapCount}/${laps.length} valid laps`}
@@ -215,19 +215,19 @@ export function ProgressionDashboard({
 
         {/* KPI 2: Best vs Theoretical */}
         <div className="telemetry-panel rounded-xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             <span>Best vs Theoretical</span>
-            <Target className="h-3.5 w-3.5 text-fuchsia-400" />
+            <Target className="h-3.5 w-3.5 text-red-500" />
           </div>
           <div className="mt-2 flex items-baseline justify-between gap-2">
-            <span className="tabular-telemetry text-2xl font-extrabold leading-none text-fuchsia-300">
+            <span className="tabular-telemetry text-2xl font-extrabold leading-none text-white">
               {formatLapTime(snapshot.bestLapMs)}
             </span>
-            <span className="tabular-telemetry text-xs font-semibold text-sky-300">
+            <span className="tabular-telemetry text-xs font-semibold text-neutral-300">
               Opt {formatLapTime(snapshot.theoreticalBestMs)}
             </span>
           </div>
-          <div className="mt-1.5 text-[11px] text-amber-300 tabular-telemetry">
+          <div className="mt-1.5 text-[11px] text-red-400 tabular-telemetry">
             {prog.potentialGainMs !== null
               ? prog.potentialGainMs > 20
                 ? `${(prog.potentialGainMs / 1000).toFixed(2)}s left on track`
@@ -238,17 +238,17 @@ export function ProgressionDashboard({
 
         {/* KPI 3: Consistency Score */}
         <div className="telemetry-panel rounded-xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             <span>Repeatability / Consistency</span>
-            <Gauge className="h-3.5 w-3.5 text-sky-400" />
+            <Gauge className="h-3.5 w-3.5 text-red-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="tabular-telemetry text-3xl font-extrabold leading-none text-sky-300">
+            <span className="tabular-telemetry text-3xl font-extrabold leading-none text-white">
               {prog.consistencyScore !== null ? `${prog.consistencyScore}` : '--'}
             </span>
-            <span className="text-xs font-semibold text-slate-400">/ 100</span>
+            <span className="text-xs font-semibold text-neutral-400">/ 100</span>
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-400 tabular-telemetry">
+          <div className="mt-1.5 text-[11px] text-neutral-400 tabular-telemetry">
             {prog.lapSpreadMs !== null
               ? `Std dev ±${(prog.lapSpreadMs / 1000).toFixed(2)}s`
               : 'Need 2+ valid laps'}
@@ -260,21 +260,21 @@ export function ProgressionDashboard({
 
         {/* KPI 4: All-Time Track PB */}
         <div className="telemetry-panel rounded-xl p-3.5">
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             <span>Track Personal Best</span>
-            <Award className="h-3.5 w-3.5 text-amber-400" />
+            <Award className="h-3.5 w-3.5 text-red-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="tabular-telemetry text-2xl font-extrabold leading-none text-amber-300">
+            <span className="tabular-telemetry text-2xl font-extrabold leading-none text-red-400">
               {formatLapTime(pbSummary.trackPbMs)}
             </span>
             {pbSummary.isNewSessionPb ? (
-              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-300 ring-1 ring-amber-500/40">
+              <span className="rounded bg-red-600/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-300 ring-1 ring-red-500/40">
                 Session PB
               </span>
             ) : null}
           </div>
-          <div className="mt-1.5 text-[11px] text-slate-400 tabular-telemetry">
+          <div className="mt-1.5 text-[11px] text-neutral-400 tabular-telemetry">
             {pbSummary.deltaToPreviousPbMs !== null
               ? `vs saved PB: ${formatDelta(pbSummary.deltaToPreviousPbMs)}s`
               : `${stints.length} stint${stints.length > 1 ? 's' : ''} on ${track.name}`}
@@ -294,19 +294,19 @@ export function ProgressionDashboard({
               <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
                 Lap-by-Lap Pace Progression
               </h3>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-neutral-400">
                 Click a lap to compare lines/corners, or toggle Valid / Outlap
               </p>
             </div>
-            <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-400">
+            <div className="flex items-center gap-3 text-[10px] font-semibold text-neutral-400">
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-fuchsia-400" /> Best
+                <span className="h-2 w-2 rounded-sm bg-red-500" /> Best
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-emerald-400" /> Improved
+                <span className="h-2 w-2 rounded-sm bg-white" /> Improved
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-slate-600" /> Excluded
+                <span className="h-2 w-2 rounded-sm bg-neutral-700" /> Excluded
               </span>
             </div>
           </div>
@@ -324,22 +324,22 @@ export function ProgressionDashboard({
                 included && entry.deltaToPrevMs !== null && entry.deltaToPrevMs < -20;
 
               const barColor = !included
-                ? 'bg-slate-700/70'
+                ? 'bg-neutral-800'
                 : isBest
-                  ? 'bg-gradient-to-t from-fuchsia-600 to-fuchsia-400'
+                  ? 'bg-gradient-to-t from-red-700 to-red-500'
                   : improvedPrev
-                    ? 'bg-gradient-to-t from-emerald-600 to-emerald-400'
-                    : 'bg-gradient-to-t from-sky-700 to-sky-400';
+                    ? 'bg-gradient-to-t from-neutral-400 to-white'
+                    : 'bg-gradient-to-t from-neutral-700 to-neutral-500';
 
               return (
                 <div
                   key={entry.lapNumber}
                   className={`flex flex-1 flex-col items-center rounded-lg border p-2 transition ${
                     !included
-                      ? 'border-slate-800/60 bg-slate-950/40 opacity-65'
+                      ? 'border-neutral-800 bg-black/40 opacity-65'
                       : isSelectedCompare
-                        ? 'border-amber-500/60 bg-amber-500/10'
-                        : 'border-slate-800/80 bg-slate-950/60 hover:border-slate-700'
+                        ? 'border-red-500/70 bg-red-600/10'
+                        : 'border-neutral-800 bg-black/60 hover:border-neutral-600'
                   }`}
                 >
                   <button
@@ -349,7 +349,7 @@ export function ProgressionDashboard({
                   >
                     <span
                       className={`tabular-telemetry text-[11px] font-bold ${
-                        included ? 'text-white' : 'line-through text-slate-400'
+                        included ? 'text-white' : 'line-through text-neutral-500'
                       }`}
                     >
                       {formatLapTime(entry.lapTimeMs)}
@@ -357,10 +357,10 @@ export function ProgressionDashboard({
                     <span
                       className={`tabular-telemetry text-[10px] font-semibold ${
                         !included
-                          ? 'text-slate-500'
+                          ? 'text-neutral-500'
                           : entry.deltaToBestMs === 0
-                            ? 'text-fuchsia-300'
-                            : 'text-slate-400'
+                            ? 'text-red-400'
+                            : 'text-neutral-400'
                       }`}
                     >
                       {!included
@@ -372,14 +372,14 @@ export function ProgressionDashboard({
                           : formatDelta(entry.deltaToBestMs)}
                     </span>
 
-                    <div className="mt-2 flex h-20 w-full items-end justify-center rounded bg-slate-900/80 p-1">
+                    <div className="mt-2 flex h-20 w-full items-end justify-center rounded bg-neutral-900 p-1">
                       <div
                         className={`w-full max-w-[36px] rounded-t transition-all ${barColor}`}
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
 
-                    <span className="tabular-telemetry mt-1 text-[11px] font-bold text-slate-300">
+                    <span className="tabular-telemetry mt-1 text-[11px] font-bold text-neutral-300">
                       L{entry.lapNumber}
                     </span>
                   </button>
@@ -391,8 +391,8 @@ export function ProgressionDashboard({
                         onClick={() => onToggleLapValid(entry.lapNumber)}
                         className={`rounded border px-1 py-0.5 text-[9px] font-bold uppercase ${
                           entry.valid
-                            ? 'border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/15'
-                            : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                            ? 'border-neutral-600 text-white hover:bg-neutral-800'
+                            : 'border-red-500/50 bg-red-600/20 text-red-300'
                         }`}
                         title="Toggle valid / invalid"
                       >
@@ -407,8 +407,8 @@ export function ProgressionDashboard({
                         onClick={() => onToggleLapOutlap(entry.lapNumber)}
                         className={`rounded border px-1 py-0.5 text-[9px] font-bold uppercase ${
                           entry.isOutlap
-                            ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
-                            : 'border-slate-800 text-slate-500 hover:text-slate-300'
+                            ? 'border-red-500/50 bg-red-600/20 text-red-300'
+                            : 'border-neutral-800 text-neutral-500 hover:text-neutral-300'
                         }`}
                         title="Mark / unmark Outlap"
                       >
@@ -432,19 +432,19 @@ export function ProgressionDashboard({
               <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
                 Riding Confidence Gains
               </h3>
-              <Flame className="h-4 w-4 text-amber-400" />
+              <Flame className="h-4 w-4 text-red-500" />
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/70 px-3 py-2 text-xs">
-                <span className="text-slate-400">
+              <div className="flex items-center justify-between rounded-lg border border-neutral-800 bg-black/70 px-3 py-2 text-xs">
+                <span className="text-neutral-400">
                   Peak Lean (L{firstValidLap.lapNumber} → L{bestValidLap.lapNumber})
                 </span>
-                <span className="tabular-telemetry font-bold text-amber-300">
+                <span className="tabular-telemetry font-bold text-white">
                   {Math.max(firstValidLap.maxLeanLeftDeg, firstValidLap.maxLeanRightDeg).toFixed(0)}° →{' '}
                   {Math.max(bestValidLap.maxLeanLeftDeg, bestValidLap.maxLeanRightDeg).toFixed(0)}°
                   {prog.leanProgressionDeg !== null ? (
-                    <span className="ml-1.5 text-[11px] text-emerald-300">
+                    <span className="ml-1.5 text-[11px] text-neutral-300">
                       ({prog.leanProgressionDeg >= 0 ? '+' : ''}
                       {prog.leanProgressionDeg.toFixed(1)}°)
                     </span>
@@ -452,14 +452,14 @@ export function ProgressionDashboard({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/70 px-3 py-2 text-xs">
-                <span className="text-slate-400">
+              <div className="flex items-center justify-between rounded-lg border border-neutral-800 bg-black/70 px-3 py-2 text-xs">
+                <span className="text-neutral-400">
                   Top Speed Vmax (L{firstValidLap.lapNumber} → L{bestValidLap.lapNumber})
                 </span>
-                <span className="tabular-telemetry font-bold text-sky-300">
+                <span className="tabular-telemetry font-bold text-white">
                   {firstValidLap.maxSpeedKmh.toFixed(1)} → {bestValidLap.maxSpeedKmh.toFixed(1)} km/h
                   {prog.speedProgressionKmh !== null ? (
-                    <span className="ml-1 text-[11px] text-emerald-300">
+                    <span className="ml-1 text-[11px] text-neutral-300">
                       ({prog.speedProgressionKmh >= 0 ? '+' : ''}
                       {prog.speedProgressionKmh.toFixed(1)})
                     </span>
@@ -467,25 +467,25 @@ export function ProgressionDashboard({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/70 px-3 py-2 text-xs">
-                <span className="text-slate-400">
+              <div className="flex items-center justify-between rounded-lg border border-neutral-800 bg-black/70 px-3 py-2 text-xs">
+                <span className="text-neutral-400">
                   Max Braking (L{firstValidLap.lapNumber} → L{bestValidLap.lapNumber})
                 </span>
-                <span className="tabular-telemetry font-bold text-rose-300">
+                <span className="tabular-telemetry font-bold text-red-400">
                   {firstValidLap.maxBrakeG.toFixed(2)}g → {bestValidLap.maxBrakeG.toFixed(2)}g
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+          <div className="mt-3 rounded-lg border border-red-500/35 bg-red-600/10 px-3 py-2 text-xs text-neutral-200">
             {prog.weakestSectorIndex !== null ? (
               <span>
-                <strong className="text-amber-300">
+                <strong className="text-red-400">
                   Focus Sector S{prog.weakestSectorIndex + 1}:
                 </strong>{' '}
                 averaging{' '}
-                <span className="tabular-telemetry font-bold">
+                <span className="tabular-telemetry font-bold text-white">
                   +
                   {(
                     (prog.sectors[prog.weakestSectorIndex]?.potentialGainMs ?? 0) / 1000
@@ -532,22 +532,22 @@ export function ProgressionDashboard({
         >
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <CornerDownRight className="h-4 w-4 text-sky-400" />
+              <CornerDownRight className="h-4 w-4 text-red-500" />
               <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
                 Corner-by-Corner Breakdown ({detectedCorners.length} Turns Detected)
               </h3>
             </div>
             {laps.length >= 2 ? (
-              <span className="tabular-telemetry text-[11px] text-slate-400">
+              <span className="tabular-telemetry text-[11px] text-neutral-400">
                 Compare L{compareLap.lapNumber} vs Ref L{refLap.lapNumber}
               </span>
             ) : null}
           </div>
 
           {cornerRows.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <div className="overflow-x-auto rounded-xl border border-neutral-800">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-900/90 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <thead className="bg-neutral-900 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
                   <tr>
                     <th className="px-2.5 py-2">Turn</th>
                     <th className="px-2.5 py-2">Ref Apex</th>
@@ -556,41 +556,41 @@ export function ProgressionDashboard({
                     <th className="px-2.5 py-2">Corner Δ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80 bg-slate-950/60">
+                <tbody className="divide-y divide-neutral-800 bg-black/60">
                   {cornerRows.map((row) => (
-                    <tr key={row.cornerIndex} className="hover:bg-slate-900/40">
+                    <tr key={row.cornerIndex} className="hover:bg-neutral-900/50">
                       <td className="tabular-telemetry px-2.5 py-2 font-bold text-white">
                         {row.label}
                         <span
                           className={`ml-1.5 rounded px-1 py-0.5 text-[9px] font-bold ${
                             row.direction === 'L'
-                              ? 'bg-sky-500/20 text-sky-300'
-                              : 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-neutral-800 text-neutral-200'
+                              : 'bg-red-600/20 text-red-300'
                           }`}
                         >
                           {row.direction}
                         </span>
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 text-fuchsia-300">
+                      <td className="tabular-telemetry px-2.5 py-2 text-neutral-300">
                         {row.refApexSpeedKmh.toFixed(1)} km/h
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 text-slate-200">
+                      <td className="tabular-telemetry px-2.5 py-2 text-white">
                         {row.cmpApexSpeedKmh.toFixed(1)} km/h
                         <span
                           className={`ml-1 text-[10px] ${
-                            row.apexSpeedDeltaKmh >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                            row.apexSpeedDeltaKmh >= 0 ? 'text-white' : 'text-red-400'
                           }`}
                         >
                           ({row.apexSpeedDeltaKmh >= 0 ? '+' : ''}
                           {row.apexSpeedDeltaKmh.toFixed(1)})
                         </span>
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 text-amber-300">
+                      <td className="tabular-telemetry px-2.5 py-2 text-neutral-200">
                         {row.refPeakLeanDeg.toFixed(0)}° / {row.cmpPeakLeanDeg.toFixed(0)}°
                       </td>
                       <td
                         className={`tabular-telemetry px-2.5 py-2 font-bold ${
-                          row.timeDeltaMs <= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          row.timeDeltaMs <= 0 ? 'text-white' : 'text-red-400'
                         }`}
                       >
                         {formatDelta(row.timeDeltaMs)}s
@@ -601,9 +601,9 @@ export function ProgressionDashboard({
               </table>
             </div>
           ) : detectedCorners.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <div className="overflow-x-auto rounded-xl border border-neutral-800">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-900/90 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <thead className="bg-neutral-900 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
                   <tr>
                     <th className="px-2.5 py-2">Turn</th>
                     <th className="px-2.5 py-2">Entry</th>
@@ -612,22 +612,22 @@ export function ProgressionDashboard({
                     <th className="px-2.5 py-2">Peak Lean</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80 bg-slate-950/60">
+                <tbody className="divide-y divide-neutral-800 bg-black/60">
                   {detectedCorners.map((c) => (
                     <tr key={c.cornerIndex}>
                       <td className="tabular-telemetry px-2.5 py-2 font-bold text-white">
                         {c.label} ({c.direction})
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 text-slate-300">
+                      <td className="tabular-telemetry px-2.5 py-2 text-neutral-300">
                         {c.entrySpeedKmh.toFixed(1)}
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 font-bold text-sky-300">
+                      <td className="tabular-telemetry px-2.5 py-2 font-bold text-white">
                         {c.apexSpeedKmh.toFixed(1)} km/h
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 text-emerald-300">
+                      <td className="tabular-telemetry px-2.5 py-2 text-neutral-200">
                         {c.exitSpeedKmh.toFixed(1)}
                       </td>
-                      <td className="tabular-telemetry px-2.5 py-2 text-amber-300">
+                      <td className="tabular-telemetry px-2.5 py-2 text-red-400">
                         {c.peakLeanDeg.toFixed(0)}°
                       </td>
                     </tr>
@@ -636,7 +636,7 @@ export function ProgressionDashboard({
               </table>
             </div>
           ) : (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-neutral-400">
               Record a full lap with cornering dynamics to auto-segment turns.
             </p>
           )}
@@ -667,8 +667,8 @@ export function ProgressionDashboard({
                 key={sec.sectorIndex}
                 className={`rounded-xl border p-3 ${
                   isFocus
-                    ? 'border-amber-500/50 bg-amber-500/10'
-                    : 'border-slate-800 bg-slate-950/70'
+                    ? 'border-red-500/50 bg-red-600/10'
+                    : 'border-neutral-800 bg-black/60'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -676,11 +676,11 @@ export function ProgressionDashboard({
                     {sec.label}
                   </span>
                   {isFocus ? (
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-300">
+                    <span className="rounded bg-red-600/25 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-300">
                       Top Gain Target
                     </span>
                   ) : (
-                    <span className="tabular-telemetry text-[11px] font-semibold text-emerald-300">
+                    <span className="tabular-telemetry text-[11px] font-semibold text-white">
                       {sec.improvementMs !== null ? `${formatDelta(sec.improvementMs)}s` : ''}
                     </span>
                   )}
@@ -688,20 +688,20 @@ export function ProgressionDashboard({
 
                 <div className="mt-2 grid grid-cols-3 gap-2 text-xs">
                   <div>
-                    <div className="text-[10px] uppercase text-slate-400">First</div>
-                    <div className="tabular-telemetry font-semibold text-slate-300">
+                    <div className="text-[10px] uppercase text-neutral-400">First</div>
+                    <div className="tabular-telemetry font-semibold text-neutral-300">
                       {formatSectorTime(sec.firstMs)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-slate-400">Avg</div>
-                    <div className="tabular-telemetry font-semibold text-slate-200">
+                    <div className="text-[10px] uppercase text-neutral-400">Avg</div>
+                    <div className="tabular-telemetry font-semibold text-neutral-200">
                       {formatSectorTime(sec.avgMs)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-fuchsia-400">Best</div>
-                    <div className="tabular-telemetry font-bold text-fuchsia-300">
+                    <div className="text-[10px] uppercase text-red-400">Best</div>
+                    <div className="tabular-telemetry font-bold text-red-400">
                       {formatSectorTime(sec.bestMs)}
                     </div>
                   </div>
@@ -720,12 +720,12 @@ export function ProgressionDashboard({
         >
           <div className="mb-2.5 flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <History className="h-4 w-4 text-emerald-400" />
+              <History className="h-4 w-4 text-red-500" />
               <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
                 Cross-Stint Track Progression ({track.name})
               </h3>
             </div>
-            <span className="text-[11px] text-slate-400">{stints.length} stints</span>
+            <span className="text-[11px] text-neutral-400">{stints.length} stints</span>
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -734,8 +734,8 @@ export function ProgressionDashboard({
                 key={stint.id}
                 className={`rounded-xl border p-3 text-xs ${
                   stint.isCurrentSession
-                    ? 'border-emerald-500/50 bg-emerald-500/10'
-                    : 'border-slate-800 bg-slate-950/70'
+                    ? 'border-red-500/50 bg-red-600/10'
+                    : 'border-neutral-800 bg-black/60'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -743,17 +743,17 @@ export function ProgressionDashboard({
                   {stint.deltaToPrevStintMs !== null ? (
                     <span
                       className={`tabular-telemetry font-bold ${
-                        stint.deltaToPrevStintMs <= 0 ? 'text-emerald-300' : 'text-rose-300'
+                        stint.deltaToPrevStintMs <= 0 ? 'text-white' : 'text-red-400'
                       }`}
                     >
                       {formatDelta(stint.deltaToPrevStintMs)}s
                     </span>
                   ) : null}
                 </div>
-                <div className="tabular-telemetry mt-1 text-lg font-extrabold text-fuchsia-300">
+                <div className="tabular-telemetry mt-1 text-lg font-extrabold text-red-400">
                   {formatLapTime(stint.bestLapMs)}
                 </div>
-                <div className="mt-1 text-[11px] text-slate-400 tabular-telemetry">
+                <div className="mt-1 text-[11px] text-neutral-400 tabular-telemetry">
                   {stint.validLapCount} valid •{' '}
                   {stint.consistencyScore !== null ? `${stint.consistencyScore}% cons` : '--'} •{' '}
                   {stint.maxLeanDeg.toFixed(0)}° lean
@@ -848,18 +848,18 @@ function DistanceComparisonCharts({
           <h3 className="display-heading text-xs font-bold uppercase tracking-wider text-white">
             Distance-Aligned Lap Comparison
           </h3>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-neutral-400">
             See exactly where along the track time is gained or lost (0 to {maxDist} m)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="flex items-center gap-1.5 text-slate-300">
-            <span className="text-[11px] font-semibold text-fuchsia-300">Ref:</span>
+          <label className="flex items-center gap-1.5 text-neutral-300">
+            <span className="text-[11px] font-semibold text-white">Ref:</span>
             <select
               value={refLapNumber}
               onChange={(e) => onChangeRefLap(Number(e.target.value))}
-              className="tabular-telemetry rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-white"
+              className="tabular-telemetry rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs font-semibold text-white"
             >
               {laps.map((l) => (
                 <option key={l.lapNumber} value={l.lapNumber}>
@@ -869,12 +869,12 @@ function DistanceComparisonCharts({
             </select>
           </label>
 
-          <label className="flex items-center gap-1.5 text-slate-300">
-            <span className="text-[11px] font-semibold text-amber-300">Compare:</span>
+          <label className="flex items-center gap-1.5 text-neutral-300">
+            <span className="text-[11px] font-semibold text-red-400">Compare:</span>
             <select
               value={compareLapNumber}
               onChange={(e) => onChangeCompareLap(Number(e.target.value))}
-              className="tabular-telemetry rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-semibold text-white"
+              className="tabular-telemetry rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs font-semibold text-white"
             >
               {laps.map((l) => (
                 <option key={l.lapNumber} value={l.lapNumber}>
@@ -887,14 +887,14 @@ function DistanceComparisonCharts({
       </div>
 
       {/* Time Delta vs Distance SVG */}
-      <div className="mb-3 rounded-xl border border-slate-800/80 bg-[#070A0F] p-2.5">
+      <div className="mb-3 rounded-xl border border-neutral-800 bg-black p-2.5">
         <div className="mb-1 flex items-center justify-between text-[11px]">
-          <span className="font-semibold uppercase tracking-wide text-slate-400">
+          <span className="font-semibold uppercase tracking-wide text-neutral-400">
             Time Delta (Compare vs Ref) — Lower is Faster
           </span>
           <span
             className={`tabular-telemetry font-bold ${
-              finalDeltaMs <= 0 ? 'text-emerald-400' : 'text-rose-400'
+              finalDeltaMs <= 0 ? 'text-white' : 'text-red-400'
             }`}
           >
             End Delta: {formatDelta(finalDeltaMs)}s
@@ -907,23 +907,23 @@ function DistanceComparisonCharts({
             y1={deltaH / 2}
             x2={width - padX}
             y2={deltaH / 2}
-            stroke="#334155"
+            stroke="#404040"
             strokeDasharray="4 4"
             strokeWidth="1"
           />
-          <text x="2" y={padY + 4} fill="#FB7185" fontSize="10" fontFamily="monospace">
+          <text x="2" y={padY + 4} fill="#EF4444" fontSize="10" fontFamily="monospace">
             +{(maxAbsDelta / 1000).toFixed(1)}s
           </text>
-          <text x="2" y={deltaH / 2 + 3} fill="#94A3B8" fontSize="10" fontFamily="monospace">
+          <text x="2" y={deltaH / 2 + 3} fill="#A3A3A3" fontSize="10" fontFamily="monospace">
             0.0s
           </text>
-          <text x="2" y={deltaH - 4} fill="#34D399" fontSize="10" fontFamily="monospace">
+          <text x="2" y={deltaH - 4} fill="#FFFFFF" fontSize="10" fontFamily="monospace">
             −{(maxAbsDelta / 1000).toFixed(1)}s
           </text>
           <path
             d={deltaPath}
             fill="none"
-            stroke={finalDeltaMs <= 0 ? '#10B981' : '#F43F5E'}
+            stroke={finalDeltaMs <= 0 ? '#FFFFFF' : '#EF4444'}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -933,14 +933,14 @@ function DistanceComparisonCharts({
 
       {/* Speed & Lean Trace Overlay */}
       <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-800/80 bg-[#070A0F] p-2.5">
+        <div className="rounded-xl border border-neutral-800 bg-black p-2.5">
           <div className="mb-1 flex items-center justify-between text-[11px]">
-            <span className="font-semibold uppercase tracking-wide text-slate-400">
+            <span className="font-semibold uppercase tracking-wide text-neutral-400">
               Speed Trace (km/h)
             </span>
             <span className="flex items-center gap-2.5 text-[10px]">
-              <span className="text-fuchsia-300">--- Ref L{refLapNumber}</span>
-              <span className="text-amber-300">━━ Cmp L{compareLapNumber}</span>
+              <span className="text-neutral-300">--- Ref L{refLapNumber}</span>
+              <span className="text-red-400">━━ Cmp L{compareLapNumber}</span>
             </span>
           </div>
           <svg viewBox={`0 0 ${width} ${traceH}`} className="h-32 w-full">
@@ -949,35 +949,35 @@ function DistanceComparisonCharts({
               y1={toSpeedY(75)}
               x2={width - padX}
               y2={toSpeedY(75)}
-              stroke="#1E293B"
+              stroke="#262626"
               strokeDasharray="3 3"
               strokeWidth="1"
             />
-            <text x="2" y={toSpeedY(75) + 3} fill="#64748B" fontSize="10" fontFamily="monospace">
+            <text x="2" y={toSpeedY(75) + 3} fill="#737373" fontSize="10" fontFamily="monospace">
               75
             </text>
-            <text x="2" y={toSpeedY(40) + 3} fill="#64748B" fontSize="10" fontFamily="monospace">
+            <text x="2" y={toSpeedY(40) + 3} fill="#737373" fontSize="10" fontFamily="monospace">
               40
             </text>
             <path
               d={refSpeedPath}
               fill="none"
-              stroke="#E879F9"
+              stroke="#D4D4D4"
               strokeWidth="2"
               strokeDasharray="5 4"
             />
-            <path d={cmpSpeedPath} fill="none" stroke="#F59E0B" strokeWidth="2.4" />
+            <path d={cmpSpeedPath} fill="none" stroke="#EF4444" strokeWidth="2.4" />
           </svg>
         </div>
 
-        <div className="rounded-xl border border-slate-800/80 bg-[#070A0F] p-2.5">
+        <div className="rounded-xl border border-neutral-800 bg-black p-2.5">
           <div className="mb-1 flex items-center justify-between text-[11px]">
-            <span className="font-semibold uppercase tracking-wide text-slate-400">
+            <span className="font-semibold uppercase tracking-wide text-neutral-400">
               Cornering Lean Angle (|deg|)
             </span>
             <span className="flex items-center gap-2.5 text-[10px]">
-              <span className="text-sky-300">--- Ref L{refLapNumber}</span>
-              <span className="text-emerald-300">━━ Cmp L{compareLapNumber}</span>
+              <span className="text-neutral-400">--- Ref L{refLapNumber}</span>
+              <span className="text-white">━━ Cmp L{compareLapNumber}</span>
             </span>
           </div>
           <svg viewBox={`0 0 ${width} ${traceH}`} className="h-32 w-full">
@@ -986,24 +986,24 @@ function DistanceComparisonCharts({
               y1={toLeanY(40)}
               x2={width - padX}
               y2={toLeanY(40)}
-              stroke="#1E293B"
+              stroke="#262626"
               strokeDasharray="3 3"
               strokeWidth="1"
             />
-            <text x="2" y={toLeanY(40) + 3} fill="#64748B" fontSize="10" fontFamily="monospace">
+            <text x="2" y={toLeanY(40) + 3} fill="#737373" fontSize="10" fontFamily="monospace">
               40°
             </text>
-            <text x="2" y={toLeanY(20) + 3} fill="#64748B" fontSize="10" fontFamily="monospace">
+            <text x="2" y={toLeanY(20) + 3} fill="#737373" fontSize="10" fontFamily="monospace">
               20°
             </text>
             <path
               d={refLeanPath}
               fill="none"
-              stroke="#38BDF8"
+              stroke="#A3A3A3"
               strokeWidth="2"
               strokeDasharray="5 4"
             />
-            <path d={cmpLeanPath} fill="none" stroke="#10B981" strokeWidth="2.2" />
+            <path d={cmpLeanPath} fill="none" stroke="#FFFFFF" strokeWidth="2.2" />
           </svg>
         </div>
       </div>

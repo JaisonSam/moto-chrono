@@ -64,7 +64,7 @@ export function TopTelemetryBar({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Brand + Track Picker */}
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-600/20 text-red-500 ring-1 ring-red-500/40">
             <Flag className="h-4 w-4" />
           </div>
 
@@ -75,25 +75,25 @@ export function TopTelemetryBar({
             title="Select track or configure gates"
           >
             <div className="flex items-center gap-1.5">
-              <span className="display-heading text-xs font-bold tracking-wider text-amber-400 uppercase">
+              <span className="display-heading text-xs font-bold tracking-wider text-red-500 uppercase">
                 MotoChrono
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                   recordingState === 'recording'
-                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
+                    ? 'bg-red-600/25 text-red-400 ring-1 ring-red-500/50'
                     : recordingState === 'paused'
-                      ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-neutral-800 text-white ring-1 ring-neutral-600'
+                      : 'bg-neutral-900 text-neutral-400 ring-1 ring-neutral-800'
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     recordingState === 'recording'
-                      ? 'animate-pulse bg-emerald-400'
+                      ? 'animate-pulse bg-red-500'
                       : recordingState === 'paused'
-                        ? 'bg-amber-400'
-                        : 'bg-slate-500'
+                        ? 'bg-white'
+                        : 'bg-neutral-500'
                   }`}
                 />
                 {recordingState === 'recording'
@@ -103,10 +103,10 @@ export function TopTelemetryBar({
                     : 'READY'}
               </span>
             </div>
-            <div className="truncate text-xs font-semibold text-slate-100 group-hover:text-amber-300 sm:text-sm">
+            <div className="truncate text-xs font-semibold text-white group-hover:text-red-400 sm:text-sm">
               {track.name}
               {track.lengthMeters > 0 ? (
-                <span className="ml-1.5 text-[11px] font-normal text-slate-400">
+                <span className="ml-1.5 text-[11px] font-normal text-neutral-400">
                   ({(track.lengthMeters / 1000).toFixed(2)} km)
                 </span>
               ) : null}
@@ -120,20 +120,20 @@ export function TopTelemetryBar({
           <button
             type="button"
             onClick={onOpenHardwareModal}
-            className="flex items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1.5 text-left text-xs transition hover:border-sky-500/50 hover:bg-slate-800/90"
+            className="flex items-center gap-2 rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-1.5 text-left text-xs transition hover:border-red-500/50 hover:bg-neutral-800"
             title="Switch sensor source or inspect ESP32-C3 hardware plan"
           >
             {source === 'sim' ? (
-              <Radio className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+              <Radio className="h-3.5 w-3.5 shrink-0 text-red-400" />
             ) : source === 'phone_gps' ? (
-              <Smartphone className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <Smartphone className="h-3.5 w-3.5 shrink-0 text-white" />
             ) : (
-              <Cpu className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+              <Cpu className="h-3.5 w-3.5 shrink-0 text-red-500" />
             )}
             <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-100">{sourceLabel}</span>
-              <span className="hidden items-center gap-1 text-[11px] text-slate-400 md:inline-flex">
-                <Satellite className="h-3 w-3 text-sky-400" />
+              <span className="font-semibold text-white">{sourceLabel}</span>
+              <span className="hidden items-center gap-1 text-[11px] text-neutral-400 md:inline-flex">
+                <Satellite className="h-3 w-3 text-red-400" />
                 <span className="tabular-telemetry">{hzText}</span>
                 <span>•</span>
                 <span className="tabular-telemetry">{satText}</span>
@@ -143,7 +143,7 @@ export function TopTelemetryBar({
 
           {/* Layout Switcher */}
           <div
-            className="flex items-center rounded-lg border border-slate-800 bg-slate-950/80 p-0.5"
+            className="flex items-center rounded-lg border border-neutral-800 bg-black p-0.5"
             role="group"
             aria-label="Dashboard layout"
           >
@@ -152,8 +152,8 @@ export function TopTelemetryBar({
               onClick={() => onChangeLayout('split')}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
                 layout === 'split'
-                  ? 'bg-slate-800 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-neutral-800 text-white shadow-sm'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Split Dash + Track Map"
             >
@@ -165,8 +165,8 @@ export function TopTelemetryBar({
               onClick={() => onChangeLayout('timing')}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
                 layout === 'timing'
-                  ? 'bg-slate-800 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-neutral-800 text-white shadow-sm'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Timing Focus"
             >
@@ -178,8 +178,8 @@ export function TopTelemetryBar({
               onClick={() => onChangeLayout('map')}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
                 layout === 'map'
-                  ? 'bg-slate-800 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-neutral-800 text-white shadow-sm'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Track Map Focus"
             >
@@ -191,8 +191,8 @@ export function TopTelemetryBar({
               onClick={() => onChangeLayout('progression')}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
                 layout === 'progression'
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-red-600/25 text-red-400 ring-1 ring-red-500/50'
+                  : 'text-neutral-400 hover:text-white'
               }`}
               title="Rider Progression Quickview Dashboard"
             >
@@ -208,8 +208,8 @@ export function TopTelemetryBar({
               onClick={onToggleWakeLock}
               className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition ${
                 wakeLockActive
-                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700/80 bg-slate-900/90 text-slate-400 hover:text-slate-200'
+                  ? 'border-red-500/60 bg-red-600/20 text-red-300'
+                  : 'border-neutral-700 bg-neutral-900 text-neutral-400 hover:text-white'
               }`}
               title="Keep display awake while riding"
             >
@@ -222,10 +222,10 @@ export function TopTelemetryBar({
           <button
             type="button"
             onClick={onOpenLapsDrawer}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 text-xs font-bold text-amber-300 transition hover:bg-amber-500/25"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-red-500/50 bg-red-600/20 px-2.5 text-xs font-bold text-white transition hover:bg-red-600/30"
           >
             <span>LAPS</span>
-            <span className="tabular-telemetry rounded bg-amber-500/30 px-1.5 py-0.5 text-[11px] text-amber-100">
+            <span className="tabular-telemetry rounded bg-red-600 px-1.5 py-0.5 text-[11px] text-white">
               {lapCount}
             </span>
           </button>

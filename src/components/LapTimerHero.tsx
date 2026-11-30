@@ -28,14 +28,14 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
       {/* Top label & Lap counter */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="display-heading text-xs font-bold tracking-wider text-slate-400 uppercase">
+          <span className="display-heading text-xs font-bold tracking-wider text-neutral-400 uppercase">
             Current Lap
           </span>
           <span
             className={`tabular-telemetry rounded-md px-2 py-0.5 text-xs font-bold ${
               snapshot.isArmed
-                ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                : 'bg-slate-800 text-slate-300'
+                ? 'bg-red-600/20 text-red-400 ring-1 ring-red-500/40'
+                : 'bg-neutral-800 text-neutral-300'
             }`}
           >
             {snapshot.isArmed ? `LAP ${snapshot.currentLapNumber}` : 'OUTLAP'}
@@ -43,9 +43,9 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
         </div>
 
         {snapshot.theoreticalBestMs !== null ? (
-          <div className="text-right text-[11px] text-slate-400">
+          <div className="text-right text-[11px] text-neutral-400">
             <span className="uppercase tracking-wide">Theor. Best </span>
-            <span className="tabular-telemetry font-bold text-fuchsia-300">
+            <span className="tabular-telemetry font-bold text-red-400">
               {formatLapTime(snapshot.theoreticalBestMs)}
             </span>
           </div>
@@ -60,22 +60,22 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
       </div>
 
       {/* Best & Last Lap Row */}
-      <div className="grid grid-cols-2 gap-2 border-y border-slate-800/90 py-2.5">
+      <div className="grid grid-cols-2 gap-2 border-y border-neutral-800 py-2.5">
         <div className="flex flex-col">
-          <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-fuchsia-400">
+          <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-red-500">
             <Trophy className="h-3 w-3" />
             Best {snapshot.bestLapNumber ? `(L${snapshot.bestLapNumber})` : ''}
           </span>
-          <span className="tabular-telemetry text-lg font-bold text-fuchsia-200 sm:text-xl">
+          <span className="tabular-telemetry text-lg font-bold text-red-400 sm:text-xl">
             {formatLapTime(snapshot.bestLapMs)}
           </span>
         </div>
 
-        <div className="flex flex-col border-l border-slate-800/90 pl-3">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="flex flex-col border-l border-neutral-800 pl-3">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">
             Last Lap
           </span>
-          <span className="tabular-telemetry text-lg font-bold text-slate-100 sm:text-xl">
+          <span className="tabular-telemetry text-lg font-bold text-white sm:text-xl">
             {formatLapTime(snapshot.lastLapMs)}
           </span>
         </div>
@@ -96,17 +96,17 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
           const isActive = snapshot.isArmed && snapshot.currentSectorIndex === idx;
           const bestSec = snapshot.bestSectorMs[idx] ?? null;
 
-          let cardClass = 'border-slate-800 bg-slate-950/70 text-slate-400';
+          let cardClass = 'border-neutral-800 bg-black/60 text-neutral-500';
           if (completed) {
             if (completed.status === 'best') {
-              cardClass = 'border-fuchsia-500/50 bg-fuchsia-500/15 text-fuchsia-200';
+              cardClass = 'border-red-500/70 bg-red-600/20 text-white';
             } else if (completed.status === 'improved') {
-              cardClass = 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200';
+              cardClass = 'border-neutral-400/60 bg-neutral-800 text-white';
             } else {
-              cardClass = 'border-rose-500/40 bg-rose-500/10 text-rose-200';
+              cardClass = 'border-red-900/60 bg-red-950/35 text-red-300';
             }
           } else if (isActive) {
-            cardClass = 'border-amber-500/40 bg-amber-500/10 text-amber-200';
+            cardClass = 'border-neutral-600 bg-neutral-900 text-neutral-100';
           }
 
           return (
@@ -133,16 +133,16 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
 
       {/* Live Rider Progression Strip */}
       {snapshot.laps.length >= 1 ? (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-slate-950/75 px-2.5 py-1.5 text-[11px]">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-800 bg-black/75 px-2.5 py-1.5 text-[11px]">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1 font-semibold text-slate-300">
-              <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="flex items-center gap-1 font-semibold text-neutral-300">
+              <TrendingUp className="h-3.5 w-3.5 text-red-500" />
               Gain:{' '}
               <span
                 className={`tabular-telemetry font-bold ${
                   snapshot.progression.sessionGainMs !== null && snapshot.progression.sessionGainMs < 0
-                    ? 'text-emerald-300'
-                    : 'text-slate-300'
+                    ? 'text-white'
+                    : 'text-neutral-300'
                 }`}
               >
                 {snapshot.progression.sessionGainMs !== null
@@ -152,18 +152,18 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
             </span>
 
             {snapshot.progression.consistencyScore !== null ? (
-              <span className="text-slate-400">
+              <span className="text-neutral-400">
                 Consistency:{' '}
-                <span className="tabular-telemetry font-bold text-sky-300">
+                <span className="tabular-telemetry font-bold text-white">
                   {snapshot.progression.consistencyScore}%
                 </span>
               </span>
             ) : null}
 
             {snapshot.progression.potentialGainMs !== null && snapshot.progression.potentialGainMs > 20 ? (
-              <span className="hidden text-slate-400 sm:inline">
+              <span className="hidden text-neutral-400 sm:inline">
                 Time Left:{' '}
-                <span className="tabular-telemetry font-bold text-amber-300">
+                <span className="tabular-telemetry font-bold text-red-400">
                   {(snapshot.progression.potentialGainMs / 1000).toFixed(2)}s
                 </span>
               </span>
@@ -174,7 +174,7 @@ export function LapTimerHero({ snapshot, track, onOpenProgression }: LapTimerHer
             <button
               type="button"
               onClick={onOpenProgression}
-              className="flex items-center gap-0.5 font-bold text-emerald-300 transition hover:text-emerald-200"
+              className="flex items-center gap-0.5 font-bold text-red-400 transition hover:text-red-300"
             >
               <span>Progress</span>
               <ArrowUpRight className="h-3.5 w-3.5" />

@@ -39,16 +39,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   public render() {
     if (this.state.error) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#080A0D] p-6 text-center text-slate-100">
-          <div className="max-w-md rounded-2xl border border-rose-500/40 bg-[#0C1017] p-6 shadow-xl">
-            <h1 className="display-heading text-lg font-bold uppercase tracking-wider text-rose-400">
+        <div className="flex min-h-screen flex-col items-center justify-center bg-black p-6 text-center text-white">
+          <div className="max-w-md rounded-2xl border border-red-500/50 bg-[#141414] p-6 shadow-xl">
+            <h1 className="display-heading text-lg font-bold uppercase tracking-wider text-red-500">
               MotoChrono Recovery
             </h1>
-            <p className="mt-2 text-xs text-slate-300">{this.state.error.message}</p>
+            <p className="mt-2 text-xs text-neutral-300">{this.state.error.message}</p>
             <button
               type="button"
               onClick={() => void this.handleResetAndReload()}
-              className="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold uppercase text-slate-950 hover:bg-amber-400"
+              className="mt-4 rounded-xl bg-red-600 px-4 py-2 text-xs font-extrabold uppercase text-white hover:bg-red-500"
             >
               Reset Cache & Reload
             </button>

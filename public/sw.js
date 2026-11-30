@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moto-chrono-v2';
+const CACHE_NAME = 'moto-chrono-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

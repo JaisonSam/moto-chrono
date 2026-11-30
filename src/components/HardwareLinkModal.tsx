@@ -144,15 +144,15 @@ export function HardwareLinkModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="Sensor source and hardware link"
     >
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-800 bg-[#0C1017] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-neutral-800 bg-[#141414] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-neutral-800 px-4 py-3">
           <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-sky-400" />
+            <Cpu className="h-4 w-4 text-red-500" />
             <h2 className="display-heading text-base font-bold uppercase tracking-wider text-white">
               Telemetry Source & Logger Hardware
             </h2>
@@ -160,7 +160,7 @@ export function HardwareLinkModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-700 p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-lg border border-neutral-700 p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-white"
             aria-label="Close hardware modal"
           >
             <X className="h-4 w-4" />
@@ -178,16 +178,16 @@ export function HardwareLinkModal({
               }}
               className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                 source === 'sim'
-                  ? 'border-sky-500/60 bg-sky-500/10'
-                  : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+                  ? 'border-red-500/60 bg-red-600/10'
+                  : 'border-neutral-800 bg-black/60 hover:border-neutral-700'
               }`}
             >
-              <Radio className="mt-0.5 h-5 w-5 shrink-0 text-sky-400" />
+              <Radio className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
               <div>
                 <div className="text-sm font-bold text-white">
                   Simulated Bike Telemetry (10 Hz MAX-M10S + IMU)
                 </div>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-neutral-400">
                   Physics-driven ~75 km/h motorcycle track sim with realistic lean angles, braking G,
                   sector splits, and lap-to-lap pace variance.
                 </p>
@@ -197,8 +197,8 @@ export function HardwareLinkModal({
             <div
               className={`rounded-xl border p-3.5 transition ${
                 source === 'phone_gps'
-                  ? 'border-emerald-500/60 bg-emerald-500/10'
-                  : 'border-slate-800 bg-slate-950/70'
+                  ? 'border-red-500/60 bg-red-600/10'
+                  : 'border-neutral-800 bg-black/60'
               }`}
             >
               <button
@@ -209,41 +209,41 @@ export function HardwareLinkModal({
                 }}
                 className="flex w-full items-start gap-3 text-left"
               >
-                <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+                <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-white" />
                 <div>
                   <div className="text-sm font-bold text-white">
                     Live Phone / Browser GPS + Motion Sensors
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-neutral-400">
                     Uses browser Geolocation (`watchPosition`) for real riding on-bike, plus optional
                     phone accelerometer/gyro for lean angle.
                   </p>
                 </div>
               </button>
 
-              <div className="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2.5">
-                <span className="text-[11px] text-slate-400">
+              <div className="mt-2.5 flex items-center justify-between border-t border-neutral-800 pt-2.5">
+                <span className="text-[11px] text-neutral-400">
                   Phone IMU tilt/G-force: {motionEnabled ? 'Enabled' : 'Not requested'}
                 </span>
                 <button
                   type="button"
                   onClick={onEnablePhoneMotion}
-                  className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                  className="rounded-lg border border-red-500/50 bg-red-600/20 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-600/30"
                 >
                   {motionEnabled ? 'Motion Active' : 'Enable Phone IMU'}
                 </button>
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+            <div className="rounded-xl border border-neutral-800 bg-black/60 p-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <Upload className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+                  <Upload className="mt-0.5 h-5 w-5 shrink-0 text-neutral-300" />
                   <div>
                     <div className="text-sm font-bold text-white">
                       Replay Exported Session (GPX / JSON)
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-400">
+                    <p className="mt-0.5 text-xs text-neutral-400">
                       Load a previously exported `.gpx` or `.json` telemetry log onto the live dash.
                     </p>
                   </div>
@@ -251,7 +251,7 @@ export function HardwareLinkModal({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25"
+                  className="shrink-0 rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-1.5 text-xs font-bold text-white hover:border-red-500/50"
                 >
                   Choose File
                 </button>
@@ -264,44 +264,44 @@ export function HardwareLinkModal({
                 onChange={(e) => void handleFileSelected(e.target.files?.[0])}
               />
               {importError ? (
-                <p className="mt-2 text-xs text-rose-400">{importError}</p>
+                <p className="mt-2 text-xs text-red-400">{importError}</p>
               ) : null}
             </div>
           </div>
 
           {/* Planned Tank-Mounted Hardware Architecture Reference */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
+          <div className="rounded-xl border border-neutral-800 bg-black p-3.5">
             <div className="mb-2 flex items-center justify-between">
-              <span className="display-heading text-xs font-bold uppercase tracking-wider text-amber-400">
+              <span className="display-heading text-xs font-bold uppercase tracking-wider text-red-500">
                 Planned Tank Logger Target Spec
               </span>
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+              <span className="rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] font-medium text-neutral-300">
                 Wi-Fi Off While Riding
               </span>
             </div>
 
             <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
-              <div className="flex justify-between gap-2 border-b border-slate-900 py-1">
-                <dt className="text-slate-400">MCU</dt>
-                <dd className="tabular-telemetry font-medium text-slate-200">{hardwareSpec.mcu}</dd>
+              <div className="flex justify-between gap-2 border-b border-neutral-900 py-1">
+                <dt className="text-neutral-400">MCU</dt>
+                <dd className="tabular-telemetry font-medium text-white">{hardwareSpec.mcu}</dd>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-900 py-1">
-                <dt className="text-slate-400">GNSS</dt>
-                <dd className="tabular-telemetry font-medium text-slate-200">{hardwareSpec.gnss}</dd>
+              <div className="flex justify-between gap-2 border-b border-neutral-900 py-1">
+                <dt className="text-neutral-400">GNSS</dt>
+                <dd className="tabular-telemetry font-medium text-white">{hardwareSpec.gnss}</dd>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-900 py-1">
-                <dt className="text-slate-400">IMU</dt>
-                <dd className="tabular-telemetry font-medium text-slate-200">{hardwareSpec.imu}</dd>
+              <div className="flex justify-between gap-2 border-b border-neutral-900 py-1">
+                <dt className="text-neutral-400">IMU</dt>
+                <dd className="tabular-telemetry font-medium text-white">{hardwareSpec.imu}</dd>
               </div>
-              <div className="flex justify-between gap-2 border-b border-slate-900 py-1">
-                <dt className="text-slate-400">Rates</dt>
-                <dd className="tabular-telemetry font-medium text-slate-200">
+              <div className="flex justify-between gap-2 border-b border-neutral-900 py-1">
+                <dt className="text-neutral-400">Rates</dt>
+                <dd className="tabular-telemetry font-medium text-white">
                   {hardwareSpec.targetGnssHz} / {hardwareSpec.targetImuHz} Hz
                 </dd>
               </div>
               <div className="flex justify-between gap-2 py-1 sm:col-span-2">
-                <dt className="text-slate-400">Log Bundle</dt>
-                <dd className="tabular-telemetry text-[11px] text-sky-300">
+                <dt className="text-neutral-400">Log Bundle</dt>
+                <dd className="tabular-telemetry text-[11px] text-neutral-300">
                   {hardwareSpec.sessionFolder}/ (metadata.json, imu.bin, gnss.ubx, sync.bin)
                 </dd>
               </div>
