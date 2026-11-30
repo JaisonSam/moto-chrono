@@ -2,6 +2,10 @@
 
 A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA for motorcycle lap timing, live predictive delta, lean/G-force telemetry, and rider progression analytics — built alongside a planned ESP32-C3 + u-blox MAX-M10S + TDK ICM-42688-P tank-mounted logger (see `MEMORY.md`).
 
+- **Live App (Vercel):** https://moto-chrono.vercel.app
+- **Repository (GitHub):** https://github.com/JaisonSam/moto-chrono
+- **VS Code Workspace:** Open `moto-chrono.code-workspace` or the folder `/Users/jaisappi/Developer/moto-chrono` in VS Code.
+
 ## Features
 
 - **Live Lap Timing Dash**: Giant tabular lap timer, `OUTLAP` arming, center-zeroed `±2.50s` predictive delta bar, predicted lap time, Best/Last/Theoretical Best, and live `S1`/`S2`/`S3` sector splits.

@@ -2,6 +2,8 @@
 
 **Last updated:** 30 November 2026  
 **Workspace:** `/Users/jaisappi/Developer/moto-chrono`  
+**GitHub Repository:** `https://github.com/JaisonSam/moto-chrono`  
+**Live Vercel App:** `https://moto-chrono.vercel.app`  
 **Owner:** Jaison Sam  
 
 ---
