@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Check,
   Crosshair,
   Flag,
@@ -12,11 +13,24 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  Route,
+  Save,
+  Scissors,
   Trash2,
+  Undo2,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  buildDrawnTrackDefinition,
+  buildShortcutPreview,
+  buildShortcutTrackDefinition,
+  measurePathMeters,
+  projectPointOntoClosedTrack,
+  type ShortcutKeepSide,
+  type TrackProjectionPoint,
+} from '../engine/customLayout';
 import type { GatePlacementTool } from '../engine/gatePlacement';
-import { gateEndpointsLocal, localToLatLon } from '../engine/geo';
+import { gateEndpointsLocal, haversineMeters, localToLatLon } from '../engine/geo';
 import {
   computeSatelliteViewport,
   getSatelliteTileImage,
@@ -50,11 +64,15 @@ interface TrackMapCanvasProps {
   corners?: MapCornerMarker[];
   defaultDualLines?: boolean;
   title?: string;
+  gateWidthMeters?: number;
+  hasCompletedLap?: boolean;
   onDropStartFinish?: () => void;
   onPlaceGate?: (kind: GatePlacementTool, lat: number, lon: number) => string;
   onRotateGate?: (gateId: string, deltaDeg: number) => void;
   onDeleteGate?: (gateId: string) => void;
   onResetGates?: () => void;
+  onSaveCustomTrack?: (track: TrackDefinition) => void;
+  onCreateLayoutFromLap?: () => void;
 }
 
 const SPEED_HEATMAP_STOPS: ReadonlyArray<[number, number, number]> = [
@@ -164,11 +182,15 @@ export function TrackMapCanvas({
   corners,
   defaultDualLines = false,
   title = 'Track Map',
+  gateWidthMeters = 22,
+  hasCompletedLap = false,
   onDropStartFinish,
   onPlaceGate,
   onRotateGate,
   onDeleteGate,
   onResetGates,
+  onSaveCustomTrack,
+  onCreateLayoutFromLap,
 }: TrackMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -188,6 +210,44 @@ export function TrackMapCanvas({
   const [hoverPx, setHoverPx] = useState<{ px: number; py: number } | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
+  // Interactive track/layout editor state (Shortcut existing loop OR Draw custom route)
+  const canShortcutCurrentTrack = track.centerline.length >= 4 && track.mode === 'circuit';
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<'shortcut' | 'draw'>(() =>
+    canShortcutCurrentTrack ? 'shortcut' : 'draw',
+  );
+  const [exitProj, setExitProj] = useState<TrackProjectionPoint | null>(null);
+  const [rejoinProj, setRejoinProj] = useState<TrackProjectionPoint | null>(null);
+  const [bridgePoints, setBridgePoints] = useState<Array<{ lat: number; lon: number }>>([]);
+  const [keepSide, setKeepSide] = useState<ShortcutKeepSide>('auto');
+  const [drawnPoints, setDrawnPoints] = useState<Array<{ lat: number; lon: number }>>([]);
+  const [drawClosedMode, setDrawClosedMode] = useState<'circuit' | 'point_to_point'>('circuit');
+  const [customLayoutName, setCustomLayoutName] = useState('');
+
+  const clearLayoutDraft = useCallback(() => {
+    setExitProj(null);
+    setRejoinProj(null);
+    setBridgePoints([]);
+    setKeepSide('auto');
+    setDrawnPoints([]);
+  }, []);
+
+  const shortcutPreview = useMemo(() => {
+    if (!exitProj || !rejoinProj) return null;
+    return buildShortcutPreview({
+      centerline: track.centerline,
+      exit: exitProj,
+      rejoin: rejoinProj,
+      bridgePoints,
+      keepSide,
+    });
+  }, [track.centerline, exitProj, rejoinProj, bridgePoints, keepSide]);
+
+  const drawnLengthM = useMemo(
+    () => Math.round(measurePathMeters(drawnPoints, drawClosedMode === 'circuit')),
+    [drawnPoints, drawClosedMode],
+  );
+
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -198,13 +258,15 @@ export function TrackMapCanvas({
     startZoom: number;
   } | null>(null);
 
-  // Reset manual pan/zoom when switching tracks
+  // Reset manual pan/zoom and layout draft when switching tracks
   useEffect(() => {
     setManualView(null);
     setSelectedGateId(null);
     setActiveTool(null);
     setStatusNote(null);
-  }, [track.id]);
+    clearLayoutDraft();
+    setLayoutMode(track.centerline.length >= 4 && track.mode === 'circuit' ? 'shortcut' : 'draw');
+  }, [track.id, track.centerline.length, track.mode, clearLayoutDraft]);
 
   const redrawPendingRef = useRef(false);
   const scheduleRedraw = useCallback(() => {
@@ -583,11 +645,135 @@ export function TrackMapCanvas({
       ctx.restore();
     }
 
-    // 8. Placement Crosshair Hover Preview
-    if (activeTool && hoverPx) {
+    // 8. Interactive Layout Editor Preview (Shortcut or Custom Draw)
+    if (layoutEditorOpen) {
+      if (layoutMode === 'shortcut') {
+        if (shortcutPreview) {
+          // Skipped straight/section shown faded dashed so bypass cut is obvious
+          if (shortcutPreview.skippedCoords.length >= 2) {
+            ctx.save();
+            ctx.beginPath();
+            shortcutPreview.skippedCoords.forEach(([lat, lon], idx) => {
+              const p = toPx(lat, lon);
+              if (idx === 0) ctx.moveTo(p.px, p.py);
+              else ctx.lineTo(p.px, p.py);
+            });
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Kept track arc highlighted in Vivid Emerald
+          if (shortcutPreview.keptTrackCoords.length >= 2) {
+            ctx.save();
+            ctx.beginPath();
+            shortcutPreview.keptTrackCoords.forEach(([lat, lon], idx) => {
+              const p = toPx(lat, lon);
+              if (idx === 0) ctx.moveTo(p.px, p.py);
+              else ctx.lineTo(p.px, p.py);
+            });
+            ctx.strokeStyle = '#22C55E';
+            ctx.lineWidth = 4.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Shortcut bridge (Exit -> intermediate hairpin points -> Rejoin) in Electric Cyan
+          if (shortcutPreview.bridgeCoords.length >= 2) {
+            ctx.save();
+            ctx.beginPath();
+            shortcutPreview.bridgeCoords.forEach(([lat, lon], idx) => {
+              const p = toPx(lat, lon);
+              if (idx === 0) ctx.moveTo(p.px, p.py);
+              else ctx.lineTo(p.px, p.py);
+            });
+            ctx.strokeStyle = '#06B6D4';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([7, 4]);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        const drawAnchorPin = (lat: number, lon: number, label: string, color: string) => {
+          const p = toPx(lat, lon);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.px, p.py, 7, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 2;
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 3;
+          ctx.font = '700 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.strokeText(label, p.px, p.py - 11);
+          ctx.fillText(label, p.px, p.py - 11);
+          ctx.restore();
+        };
+
+        if (exitProj) drawAnchorPin(exitProj.lat, exitProj.lon, 'EXIT', '#FACC15');
+        if (rejoinProj) drawAnchorPin(rejoinProj.lat, rejoinProj.lon, 'JOIN', '#22C55E');
+        bridgePoints.forEach((bp, idx) => {
+          drawAnchorPin(bp.lat, bp.lon, `${idx + 1}`, '#06B6D4');
+        });
+      } else if (layoutMode === 'draw' && drawnPoints.length > 0) {
+        ctx.save();
+        if (drawnPoints.length >= 2) {
+          ctx.beginPath();
+          drawnPoints.forEach((pt, idx) => {
+            const p = toPx(pt.lat, pt.lon);
+            if (idx === 0) ctx.moveTo(p.px, p.py);
+            else ctx.lineTo(p.px, p.py);
+          });
+          ctx.strokeStyle = '#06B6D4';
+          ctx.lineWidth = 3.5;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          if (drawClosedMode === 'circuit' && drawnPoints.length >= 3) {
+            const first = toPx(drawnPoints[0].lat, drawnPoints[0].lon);
+            const last = toPx(
+              drawnPoints[drawnPoints.length - 1].lat,
+              drawnPoints[drawnPoints.length - 1].lon,
+            );
+            ctx.beginPath();
+            ctx.moveTo(last.px, last.py);
+            ctx.lineTo(first.px, first.py);
+            ctx.strokeStyle = 'rgba(6, 182, 212, 0.65)';
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+          }
+        }
+        ctx.setLineDash([]);
+        drawnPoints.forEach((pt, idx) => {
+          const p = toPx(pt.lat, pt.lon);
+          ctx.beginPath();
+          ctx.arc(p.px, p.py, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = idx === 0 ? '#22C55E' : '#06B6D4';
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = 1.5;
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    }
+
+    // 9. Placement Crosshair Hover Preview
+    if ((activeTool || layoutEditorOpen) && hoverPx) {
       ctx.save();
-      ctx.strokeStyle =
-        activeTool === 'start'
+      ctx.strokeStyle = layoutEditorOpen
+        ? '#06B6D4'
+        : activeTool === 'start'
           ? '#FFFFFF'
           : activeTool === 'finish'
             ? '#EF4444'
@@ -619,6 +805,14 @@ export function TrackMapCanvas({
     manualView,
     selectedGateId,
     activeTool,
+    layoutEditorOpen,
+    layoutMode,
+    exitProj,
+    rejoinProj,
+    bridgePoints,
+    shortcutPreview,
+    drawnPoints,
+    drawClosedMode,
     hoverPx,
     tileTick,
     scheduleRedraw,
@@ -684,7 +878,7 @@ export function TrackMapCanvas({
     const rect = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
-    if (activeTool) {
+    if (activeTool || layoutEditorOpen) {
       setHoverPx({ px, py });
     }
 
@@ -725,6 +919,41 @@ export function TrackMapCanvas({
     const vp = lastViewportRef.current;
     if (!vp) return;
 
+    if (layoutEditorOpen) {
+      const { lat, lon } = vp.toLatLon(px, py);
+      if (layoutMode === 'shortcut' && canShortcutCurrentTrack) {
+        if (!exitProj) {
+          const proj = projectPointOntoClosedTrack(lat, lon, track.centerline);
+          if (proj) {
+            setExitProj(proj);
+            setStatusNote('Step 2: Tap where you REJOIN the track.');
+          }
+          return;
+        }
+        if (!rejoinProj) {
+          const proj = projectPointOntoClosedTrack(lat, lon, track.centerline);
+          if (proj) {
+            if (haversineMeters(exitProj.lat, exitProj.lon, proj.lat, proj.lon) < 15) {
+              setStatusNote('Pick a rejoin point farther from Exit.');
+              return;
+            }
+            setRejoinProj(proj);
+            setStatusNote(
+              'Optional: tap hairpin apex points between Exit & Rejoin, then Save Layout.',
+            );
+          }
+          return;
+        }
+        setBridgePoints((prev) => [...prev, { lat, lon }]);
+        return;
+      }
+
+      if (layoutMode === 'draw') {
+        setDrawnPoints((prev) => [...prev, { lat, lon }]);
+        return;
+      }
+    }
+
     if (activeTool && onPlaceGate) {
       const { lat, lon } = vp.toLatLon(px, py);
       const hadFinish = track.gates.some((g) => g.type === 'finish');
@@ -755,6 +984,41 @@ export function TrackMapCanvas({
   };
 
   const selectedGate = track.gates.find((g) => g.id === selectedGateId) ?? null;
+
+  const canSaveShortcut = layoutMode === 'shortcut' && Boolean(shortcutPreview && shortcutPreview.loopLengthMeters >= 80);
+  const canSaveDrawn =
+    layoutMode === 'draw' && drawnPoints.length >= (drawClosedMode === 'circuit' ? 3 : 2);
+
+  const handleSaveEditedLayout = () => {
+    if (!onSaveCustomTrack) return;
+    if (canSaveShortcut && shortcutPreview) {
+      const built = buildShortcutTrackDefinition({
+        sourceTrack: track,
+        preview: shortcutPreview,
+        customName: customLayoutName,
+        gateWidthMeters,
+      });
+      onSaveCustomTrack(built);
+      setLayoutEditorOpen(false);
+      clearLayoutDraft();
+      setCustomLayoutName('');
+      setStatusNote(null);
+      return;
+    }
+    if (canSaveDrawn) {
+      const built = buildDrawnTrackDefinition({
+        coords: drawnPoints.map((p) => [p.lat, p.lon]),
+        mode: drawClosedMode,
+        customName: customLayoutName,
+        gateWidthMeters,
+      });
+      onSaveCustomTrack(built);
+      setLayoutEditorOpen(false);
+      clearLayoutDraft();
+      setCustomLayoutName('');
+      setStatusNote(null);
+    }
+  };
 
   return (
     <section
@@ -813,12 +1077,51 @@ export function TrackMapCanvas({
             <span className="capitalize">{colorMode}</span>
           </button>
 
+          {onSaveCustomTrack ? (
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !layoutEditorOpen;
+                setLayoutEditorOpen(nextOpen);
+                if (nextOpen) {
+                  setGateEditorOpen(false);
+                  setActiveTool(null);
+                  setCustomLayoutName(
+                    canShortcutCurrentTrack ? `${track.name} (Short)` : 'Custom Layout',
+                  );
+                  setStatusNote(
+                    canShortcutCurrentTrack
+                      ? 'Step 1: Tap where you LEAVE the track.'
+                      : 'Tap map points along your route.',
+                  );
+                } else {
+                  clearLayoutDraft();
+                  setStatusNote(null);
+                }
+              }}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                layoutEditorOpen
+                  ? 'border-white bg-neutral-700 text-white'
+                  : 'border-neutral-700 bg-neutral-900 text-neutral-200 hover:border-red-500/50'
+              }`}
+              title="Edit track layout (shortcut a corner/straight, draw custom path, or save lap route)"
+            >
+              <Route className="h-3 w-3 text-red-400" />
+              <span>{layoutEditorOpen ? 'Done Route' : 'Edit Route'}</span>
+            </button>
+          ) : null}
+
           {onPlaceGate ? (
             <button
               type="button"
               onClick={() => {
-                setGateEditorOpen((prev) => !prev);
-                if (gateEditorOpen) {
+                const nextOpen = !gateEditorOpen;
+                setGateEditorOpen(nextOpen);
+                if (nextOpen) {
+                  setLayoutEditorOpen(false);
+                  clearLayoutDraft();
+                  setStatusNote(null);
+                } else {
                   setActiveTool(null);
                   setStatusNote(null);
                 }
@@ -1010,6 +1313,187 @@ export function TrackMapCanvas({
         </div>
       ) : null}
 
+      {/* Interactive Route / Layout Editor Bar */}
+      {layoutEditorOpen && onSaveCustomTrack ? (
+        <div className="space-y-2 border-b border-neutral-800 bg-black/95 px-3 py-2 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {canShortcutCurrentTrack ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLayoutMode('shortcut');
+                    clearLayoutDraft();
+                    setStatusNote('Step 1: Tap where you LEAVE the track.');
+                  }}
+                  className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
+                    layoutMode === 'shortcut'
+                      ? 'border-red-500 bg-red-600 text-white'
+                      : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  <Scissors className="h-3 w-3" />
+                  <span>Shortcut Track</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLayoutMode('draw');
+                  clearLayoutDraft();
+                  setStatusNote('Tap points on the satellite map to trace your layout.');
+                }}
+                className={`flex items-center gap-1 rounded-md border px-2 py-1 font-bold transition ${
+                  layoutMode === 'draw'
+                    ? 'border-red-500 bg-red-600 text-white'
+                    : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:text-white'
+                }`}
+              >
+                <Route className="h-3 w-3" />
+                <span>Draw New</span>
+              </button>
+
+              {hasCompletedLap && onCreateLayoutFromLap ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCreateLayoutFromLap();
+                    setLayoutEditorOpen(false);
+                    clearLayoutDraft();
+                    setStatusNote(null);
+                  }}
+                  className="flex items-center gap-1 rounded-md border border-neutral-600 bg-neutral-800 px-2 py-1 font-semibold text-white hover:border-red-500/50"
+                  title="Save latest recorded lap trace as a reusable custom layout"
+                >
+                  <Play className="h-3 w-3 fill-current text-red-400" />
+                  <span>Use Last Lap</span>
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {layoutMode === 'shortcut' && shortcutPreview ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setKeepSide((prev) =>
+                      (prev === 'auto' ? shortcutPreview.resolvedSide : prev) === 'b_to_a'
+                        ? 'a_to_b'
+                        : 'b_to_a',
+                    )
+                  }
+                  className="flex items-center gap-1 rounded-md border border-neutral-600 bg-neutral-900 px-2 py-1 font-semibold text-white hover:border-red-500/50"
+                  title="Flip which half of the circuit is kept vs bypassed"
+                >
+                  <ArrowLeftRight className="h-3 w-3 text-red-400" />
+                  <span>Flip Cut</span>
+                </button>
+              ) : null}
+
+              {layoutMode === 'draw' ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDrawClosedMode((m) => (m === 'circuit' ? 'point_to_point' : 'circuit'))
+                  }
+                  className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 font-semibold text-neutral-200 hover:border-neutral-500"
+                >
+                  {drawClosedMode === 'circuit' ? 'Circuit Loop' : 'Point-to-Point'}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (layoutMode === 'shortcut') {
+                    if (bridgePoints.length > 0) {
+                      setBridgePoints((p) => p.slice(0, -1));
+                    } else if (rejoinProj) {
+                      setRejoinProj(null);
+                      setStatusNote('Step 2: Tap where you REJOIN the track.');
+                    } else if (exitProj) {
+                      setExitProj(null);
+                      setStatusNote('Step 1: Tap where you LEAVE the track.');
+                    }
+                  } else {
+                    setDrawnPoints((p) => p.slice(0, -1));
+                  }
+                }}
+                disabled={
+                  layoutMode === 'shortcut' ? !exitProj : drawnPoints.length === 0
+                }
+                className="flex items-center gap-1 rounded-md border border-neutral-700 px-2 py-1 text-neutral-300 hover:text-white disabled:opacity-40"
+              >
+                <Undo2 className="h-3 w-3" />
+                <span>Undo</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  clearLayoutDraft();
+                  setStatusNote(
+                    layoutMode === 'shortcut'
+                      ? 'Step 1: Tap where you LEAVE the track.'
+                      : 'Tap points on the satellite map to trace your layout.',
+                  );
+                }}
+                className="rounded-md border border-neutral-700 px-2 py-1 text-neutral-400 hover:text-white"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {/* Name + Save + Live Metrics Row */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="tabular-telemetry text-neutral-300">
+              {layoutMode === 'shortcut' ? (
+                shortcutPreview ? (
+                  <span>
+                    Cut preview:{' '}
+                    <strong className="text-white">{shortcutPreview.loopLengthMeters} m</strong>
+                    {track.lengthMeters > 0 ? ` (was ${track.lengthMeters} m)` : ''} •{' '}
+                    {bridgePoints.length} apex pts
+                  </span>
+                ) : (
+                  <span className="text-neutral-400">
+                    {!exitProj
+                      ? '1. Tap track turn-off point'
+                      : '2. Tap track rejoin point to bypass skipped straight'}
+                  </span>
+                )
+              ) : (
+                <span>
+                  {drawnPoints.length} points •{' '}
+                  <strong className="text-white">{drawnLengthM} m</strong>
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-1 flex-wrap items-center justify-end gap-1.5 sm:flex-none">
+              <input
+                type="text"
+                value={customLayoutName}
+                onChange={(e) => setCustomLayoutName(e.target.value)}
+                placeholder="Custom layout name"
+                className="w-40 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-[11px] text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={!(canSaveShortcut || canSaveDrawn)}
+                onClick={handleSaveEditedLayout}
+                className="flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-red-500 disabled:opacity-40"
+              >
+                <Save className="h-3 w-3" />
+                <span>Save Layout</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Canvas Viewport */}
       <div ref={containerRef} className="relative min-h-[220px] w-full flex-1 bg-black">
         <canvas
@@ -1019,7 +1503,9 @@ export function TrackMapCanvas({
           onPointerUp={handleCanvasPointerUp}
           onPointerLeave={() => setHoverPx(null)}
           className={`block h-full w-full touch-none ${
-            activeTool ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+            activeTool || layoutEditorOpen
+              ? 'cursor-crosshair'
+              : 'cursor-grab active:cursor-grabbing'
           }`}
         />
 
@@ -1031,11 +1517,14 @@ export function TrackMapCanvas({
               type="button"
               onClick={() => {
                 setActiveTool(null);
+                if (layoutEditorOpen) {
+                  clearLayoutDraft();
+                }
                 setStatusNote(null);
               }}
               className="inline-flex items-center gap-0.5 rounded-full bg-neutral-800 px-2 py-0.5 text-[10px] text-white hover:bg-neutral-700"
             >
-              <Check className="h-2.5 w-2.5" /> Cancel
+              <Check className="h-2.5 w-2.5" /> {layoutEditorOpen ? 'Reset' : 'Cancel'}
             </button>
           </div>
         ) : null}

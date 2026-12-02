@@ -203,6 +203,12 @@ export function TrackSetupModal({
         <div className="flex-1 overflow-y-auto p-4">
           {activeTab === 'saved' ? (
             <div className="space-y-4">
+              <div className="rounded-xl border border-neutral-800 bg-black/60 px-3 py-2 text-[11px] text-neutral-400">
+                Custom track layouts get their own independent sectors, delta, simulator path, and{' '}
+                <strong className="text-white">Rivals</strong> leaderboard. Use{' '}
+                <strong className="text-red-400">Edit Route</strong> on the map to cut shortcuts
+                or draw custom circuits.
+              </div>
               <div className="space-y-2">
                 {allSavedTracks.map((track) => {
                   const active = selectedTrack.id === track.id;
@@ -232,7 +238,11 @@ export function TrackSetupModal({
                               }`}
                             />
                             <span className="text-sm font-bold text-white">{track.name}</span>
-                            {track.category === 'karting' ? (
+                            {isSavedCustom ? (
+                              <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                Custom Layout
+                              </span>
+                            ) : track.category === 'karting' ? (
                               <span className="rounded bg-red-600/20 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
                                 ~75 km/h Ideal
                               </span>

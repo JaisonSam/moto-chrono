@@ -52,6 +52,13 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.queryByTitle(/Online Track Standings/i)).toBeNull();
     expect(screen.queryByLabelText('Open rider account and database')).toBeNull();
 
+    // Open interactive map Route Layout editor (Shortcut / Draw / Save Layout)
+    fireEvent.click(screen.getByText('Edit Route'));
+    expect(screen.getByText('Shortcut Track')).toBeTruthy();
+    expect(screen.getByText('Draw New')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Custom layout name')).toBeTruthy();
+    fireEvent.click(screen.getByText('Done Route'));
+
     // Open interactive map Gate Editor and verify separate Start & Finish controls
     fireEvent.click(screen.getByText('Edit Gates'));
     expect(screen.getByText('+ Start')).toBeTruthy();
@@ -65,12 +72,15 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.getByText(/Corner-by-Corner Breakdown/i)).toBeTruthy();
     expect(screen.getByText(/Distance-Aligned Lap Comparison/i)).toBeTruthy();
 
-    // Stopping a simulation run does NOT store a session locally
+    // Stopping a simulation run does NOT store a session locally; saving Lap path as a custom layout works
     fireEvent.click(screen.getByText('STOP SIM'));
     fireEvent.click(screen.getByText('LAPS'));
     expect(screen.getByText(/Session Laps —/i)).toBeTruthy();
     expect(screen.queryByText(/Saved Local Sessions/i)).toBeNull();
-    fireEvent.click(screen.getByLabelText('Close laps drawer'));
+    const saveLapLayoutButtons = screen.getAllByRole('button', { name: /Layout/i });
+    expect(saveLapLayoutButtons.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(saveLapLayoutButtons[0]);
+    expect(screen.getByText(/L1 Layout/i)).toBeTruthy();
 
     // Connect mobile device (Phone GPS) from Hardware modal -> unlocks Rivals & Account/Login
     fireEvent.click(screen.getByTitle(/Switch sensor source/i));

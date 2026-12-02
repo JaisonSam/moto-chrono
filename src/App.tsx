@@ -163,11 +163,17 @@ export function App() {
                 trail={session.trail}
                 overlayRefLap={liveOverlayRefLap}
                 corners={liveMapCorners}
+                gateWidthMeters={session.gateWidthMeters}
+                hasCompletedLap={session.snapshot.laps.length > 0}
                 onDropStartFinish={session.dropStartFinishHere}
                 onPlaceGate={session.placeGateAt}
                 onRotateGate={session.rotateGate}
                 onDeleteGate={session.deleteGate}
                 onResetGates={session.resetGatesToDefault}
+                onSaveCustomTrack={session.saveCustomLayout}
+                onCreateLayoutFromLap={() => {
+                  session.createLayoutFromLap();
+                }}
               />
             </div>
           </>
@@ -198,6 +204,10 @@ export function App() {
         onToggleLapValid={session.toggleLapValid}
         onToggleLapOutlap={session.toggleLapOutlap}
         onDeleteSavedSession={session.deleteSavedSession}
+        onCreateLayoutFromLap={(lapNumber) => {
+          session.createLayoutFromLap(lapNumber);
+          setLapsOpen(false);
+        }}
       />
 
       <TrackSetupModal

@@ -202,6 +202,7 @@ export function buildTrackFromLatLonPoints(params: {
   coords: Array<[number, number]>;
   gateWidthMeters?: number;
   isCustom?: boolean;
+  preserveStartOrder?: boolean;
 }): TrackDefinition {
   const {
     id,
@@ -212,13 +213,14 @@ export function buildTrackFromLatLonPoints(params: {
     coords,
     gateWidthMeters = 22,
     isCustom,
+    preserveStartOrder = false,
   } = params;
 
   const isClosed = mode === 'circuit';
   let baseWaypoints = coords.map(([lat, lon]) => ({ lat, lon }));
 
   // Rotate closed circuits so Start/Finish lies along the longest straight segment
-  if (isClosed && baseWaypoints.length >= 4) {
+  if (isClosed && !preserveStartOrder && baseWaypoints.length >= 4) {
     const straightIdx = findLongestSegmentMidIndex(baseWaypoints);
     baseWaypoints = [
       ...baseWaypoints.slice(straightIdx),

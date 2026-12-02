@@ -1,4 +1,4 @@
-import { Ban, CheckCircle2, Download, Star, Trash2, Trophy, X } from 'lucide-react';
+import { Ban, CheckCircle2, Download, Route, Star, Trash2, Trophy, X } from 'lucide-react';
 import {
   exportLapsToCsv,
   exportLapsToGpx,
@@ -24,6 +24,7 @@ interface LapListDrawerProps {
   onToggleLapValid?: (lapNumber: number) => void;
   onToggleLapOutlap?: (lapNumber: number) => void;
   onDeleteSavedSession?: (id: string) => void;
+  onCreateLayoutFromLap?: (lapNumber: number) => void;
 }
 
 function downloadTextFile(filename: string, content: string, mime: string) {
@@ -46,6 +47,7 @@ export function LapListDrawer({
   onToggleLapValid,
   onToggleLapOutlap,
   onDeleteSavedSession,
+  onCreateLayoutFromLap,
 }: LapListDrawerProps) {
   if (!open) return null;
 
@@ -252,7 +254,7 @@ export function LapListDrawer({
                                 </>
                               )}
                             </button>
-                            <button
+                              <button
                               type="button"
                               onClick={() => onToggleLapOutlap?.(lap.lapNumber)}
                               className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase transition ${
@@ -264,6 +266,16 @@ export function LapListDrawer({
                             >
                               Out
                             </button>
+                            {onCreateLayoutFromLap && lap.samples.length >= 4 ? (
+                              <button
+                                type="button"
+                                onClick={() => onCreateLayoutFromLap(lap.lapNumber)}
+                                className="inline-flex items-center gap-0.5 rounded border border-neutral-700 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-bold text-neutral-200 transition hover:border-red-500/50 hover:text-white"
+                                title="Save this lap path as a separate custom track layout"
+                              >
+                                <Route className="h-3 w-3 text-red-400" /> Layout
+                              </button>
+                            ) : null}
                           </div>
                         </td>
                       </tr>

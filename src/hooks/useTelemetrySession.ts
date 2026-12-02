@@ -21,6 +21,7 @@ import {
   saveRuntimeSupabaseConfig,
 } from '../db/supabaseClient';
 import {
+  ensureCloudTrackRow,
   fetchCurrentCloudUser,
   fetchTrackLeaderboardFromCloud,
   signInWithSupabase,
@@ -30,6 +31,7 @@ import {
   syncTrackGatesToCloud,
   upsertCloudRiderProfile,
 } from '../db/syncRepository';
+import { buildTrackFromLapRecord } from '../engine/customLayout';
 import { bearingDegBetween, haversineMeters } from '../engine/geo';
 import {
   applyGatePlacementToTrack,
@@ -259,18 +261,50 @@ export function useTelemetrySession() {
         const nextTracks = persistCustomTrack(track);
         setCustomTracks(nextTracks);
         void syncCustomTracksToDb(nextTracks);
+        if (isDeviceConnected && cloudMode === 'supabase' && !riderProfile.isLocalDraft) {
+          void ensureCloudTrackRow(track, riderProfile.id);
+        }
       }
       activateTrack(track);
     },
-    [activateTrack],
+    [activateTrack, isDeviceConnected, cloudMode, riderProfile.isLocalDraft, riderProfile.id],
   );
 
-  const removeCustomTrack = useCallback((trackId: string) => {
-    clearGateOverride(trackId);
-    const nextTracks = deleteCustomTrackFromStorage(trackId);
-    setCustomTracks(nextTracks);
-    void syncCustomTracksToDb(nextTracks);
-  }, []);
+  const createLayoutFromLap = useCallback(
+    (lapNumber?: number, customName?: string): TrackDefinition | null => {
+      const laps = engineRef.current.getSnapshot(simClockMsRef.current).laps;
+      const targetLap =
+        typeof lapNumber === 'number'
+          ? laps.find((l) => l.lapNumber === lapNumber)
+          : laps[laps.length - 1];
+      if (!targetLap) return null;
+
+      const built = buildTrackFromLapRecord({
+        sourceTrack: selectedTrack,
+        lap: targetLap,
+        customName,
+        gateWidthMeters,
+      });
+      if (!built) return null;
+
+      selectDiscoveredTrack(built);
+      return built;
+    },
+    [selectedTrack, gateWidthMeters, selectDiscoveredTrack],
+  );
+
+  const removeCustomTrack = useCallback(
+    (trackId: string) => {
+      clearGateOverride(trackId);
+      const nextTracks = deleteCustomTrackFromStorage(trackId);
+      setCustomTracks(nextTracks);
+      void syncCustomTracksToDb(nextTracks);
+      if (selectedTrack.id === trackId) {
+        activateTrack(BUILTIN_TRACKS[0]);
+      }
+    },
+    [selectedTrack.id, activateTrack],
+  );
 
   const syncTrackGates = useCallback(
     (nextTrack: TrackDefinition, persistOverride = true) => {
@@ -1137,6 +1171,8 @@ export function useTelemetrySession() {
     leaderboardLoading,
     selectTrack,
     selectDiscoveredTrack,
+    saveCustomLayout: selectDiscoveredTrack,
+    createLayoutFromLap,
     removeCustomTrack,
     updateGateWidth,
     placeGateAt,
