@@ -195,6 +195,8 @@ export function useTelemetrySession() {
     latG: 0,
     longG: 0,
   });
+  const selectedTrackRef = useRef(selectedTrack);
+  selectedTrackRef.current = selectedTrack;
   const lastGpsSampleRef = useRef<TelemetrySample | null>(null);
   const lastSampleTsRef = useRef<number>(Date.now());
   const simClockMsRef = useRef<number>(Date.now());
@@ -812,6 +814,29 @@ export function useTelemetrySession() {
         };
 
         lastGpsSampleRef.current = sample;
+
+        // Re-anchor empty Open Track origin to live GPS coordinates on first fix when >1 km away
+        const activeTrk = selectedTrackRef.current;
+        if (
+          activeTrk.centerline.length === 0 &&
+          activeTrk.gates.length === 0 &&
+          haversineMeters(activeTrk.originLat, activeTrk.originLon, sample.lat, sample.lon) > 1000
+        ) {
+          engineRef.current.updateTrackGatesOnly(
+            activeTrk.gates,
+            sample.lat,
+            sample.lon,
+            activeTrk.mode,
+          );
+          setSelectedTrack((prevTrack) =>
+            prevTrack.id === activeTrk.id &&
+            prevTrack.centerline.length === 0 &&
+            prevTrack.gates.length === 0
+              ? { ...prevTrack, originLat: sample.lat, originLon: sample.lon }
+              : prevTrack,
+          );
+        }
+
         setGpsStatusMessage(`Live GPS fix • ±${Math.round(sample.accuracyM)}m`);
         ingestSample(sample, true);
       },

@@ -38,6 +38,17 @@ describe('satellite map tile viewport', () => {
       /^https:\/\/server\.arcgisonline\.com\/ArcGIS\/rest\/services\/World_Imagery\/MapServer\/tile\/\d+\/\d+\/\d+$/,
     );
   });
+
+  it('supports Follow-Bike high-magnification overzoom up to ~19.5 while keeping Esri tileZoom <= 18', () => {
+    const vp = computeSatelliteViewport([], 420, 320, 28, {
+      centerLat: 19.08,
+      centerLon: 72.88,
+      zoom: 19.5,
+    });
+    expect(vp).not.toBeNull();
+    expect(vp!.idealZoom).toBeCloseTo(19.5, 2);
+    expect(vp!.tileZoom).toBe(18);
+  });
 });
 
 describe('nearby racetrack discovery', () => {

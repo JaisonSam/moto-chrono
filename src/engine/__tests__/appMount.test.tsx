@@ -52,11 +52,28 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.queryByTitle(/Online Track Standings/i)).toBeNull();
     expect(screen.queryByLabelText('Open rider account and database')).toBeNull();
 
+    // Follow-Bike camera button exists and toggles cleanly; Open Track / Live GPS enables it automatically
+    const followBtn = screen.getByLabelText('Follow bike camera');
+    expect(followBtn.className).toContain('bg-black/85');
+    fireEvent.click(followBtn);
+    expect(screen.getByLabelText('Follow bike camera').className).toContain('bg-red-600');
+
+    // Open Track setup -> switch to Open Track / Live GPS (auto-enables Follow-Bike mode)
+    fireEvent.click(screen.getByTitle('Select track or configure gates'));
+    fireEvent.click(screen.getByText('Open Track / Live GPS'));
+    expect(screen.getByLabelText('Follow bike camera').className).toContain('bg-red-600');
+
     // Open interactive map Route Layout editor (Shortcut / Draw / Save Layout)
     fireEvent.click(screen.getByText('Edit Route'));
-    expect(screen.getByText('Shortcut Track')).toBeTruthy();
     expect(screen.getByText('Draw New')).toBeTruthy();
     expect(screen.getByPlaceholderText('Custom layout name')).toBeTruthy();
+    fireEvent.click(screen.getByText('Done Route'));
+
+    // Switch back to Aruani Grid to verify Shortcut Track & Gate Editor
+    fireEvent.click(screen.getByTitle('Select track or configure gates'));
+    fireEvent.click(screen.getByText('Aruani Grid'));
+    fireEvent.click(screen.getByText('Edit Route'));
+    expect(screen.getByText('Shortcut Track')).toBeTruthy();
     fireEvent.click(screen.getByText('Done Route'));
 
     // Open interactive map Gate Editor and verify separate Start & Finish controls

@@ -69,7 +69,7 @@ export function computeSatelliteViewport(
   let centerWy: number;
 
   if (overrideView) {
-    idealZoom = Math.max(10, Math.min(18.9, overrideView.zoom));
+    idealZoom = Math.max(10, Math.min(19.8, overrideView.zoom));
     tileZoom = Math.max(10, Math.min(18, Math.floor(idealZoom)));
     const cp = latLonToWorldPx(overrideView.centerLat, overrideView.centerLon, tileZoom);
     centerWx = cp.x;

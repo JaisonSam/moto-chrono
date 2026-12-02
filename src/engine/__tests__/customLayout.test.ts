@@ -3,6 +3,7 @@ import {
   buildDrawnTrackDefinition,
   buildShortcutPreview,
   buildShortcutTrackDefinition,
+  buildTrackFromBreadcrumbTrail,
   buildTrackFromLapRecord,
   projectPointOntoClosedTrack,
 } from '../customLayout';
@@ -133,5 +134,33 @@ describe('Custom Track Layout Editing & Shortcuts', () => {
     expect(fromLap.isCustom).toBe(true);
     expect(fromLap.lengthMeters).toBeGreaterThan(300);
     expect(fromLap.gates.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('builds a closed 3-sector circuit from an unlisted Open Track GPS breadcrumb trail', () => {
+    const openTrack = BUILTIN_TRACKS.find((t) => t.id === 'custom-open-road')!;
+    // Simulate a 16-point closed loop (~500m) ridden at an unlisted venue like Velocity Karting
+    const centerLat = 19.076;
+    const centerLon = 72.877;
+    const trail = Array.from({ length: 16 }, (_, i) => {
+      const ang = (i / 16) * Math.PI * 2;
+      return {
+        lat: centerLat + Math.cos(ang) * 0.0008,
+        lon: centerLon + Math.sin(ang) * 0.0008,
+      };
+    });
+
+    const mapped = buildTrackFromBreadcrumbTrail({
+      sourceTrack: openTrack,
+      trail,
+      customName: 'Velocity Gokart',
+      gateWidthMeters: 22,
+    })!;
+
+    expect(mapped).not.toBeNull();
+    expect(mapped.name).toBe('Velocity Gokart');
+    expect(mapped.mode).toBe('circuit');
+    expect(mapped.isCustom).toBe(true);
+    expect(mapped.lengthMeters).toBeGreaterThan(400);
+    expect(mapped.gates.map((g) => g.label)).toEqual(['S/F', 'S1', 'S2']);
   });
 });

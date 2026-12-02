@@ -298,28 +298,45 @@ export function buildDrawnTrackDefinition(params: {
   });
 }
 
-/** Convert a completed recorded/simulated lap trace into a reusable custom track layout. */
-export function buildTrackFromLapRecord(params: {
-  sourceTrack: TrackDefinition;
-  lap: LapRecord;
-  customName?: string;
-  gateWidthMeters: number;
-}): TrackDefinition | null {
-  const { sourceTrack, lap, customName, gateWidthMeters } = params;
-  if (!lap.samples || lap.samples.length < 4) return null;
-
-  const spacedCoords: Array<[number, number]> = [];
-  for (const s of lap.samples) {
-    if (spacedCoords.length === 0) {
-      spacedCoords.push([s.lat, s.lon]);
+function downsampleSpacedCoords(
+  samples: Array<{ lat: number; lon: number }>,
+  minSpacingMeters = 12,
+): Array<[number, number]> {
+  const spaced: Array<[number, number]> = [];
+  for (const s of samples) {
+    if (spaced.length === 0) {
+      spaced.push([s.lat, s.lon]);
       continue;
     }
-    const prev = spacedCoords[spacedCoords.length - 1];
-    if (haversineMeters(prev[0], prev[1], s.lat, s.lon) >= 12) {
-      spacedCoords.push([s.lat, s.lon]);
+    const prev = spaced[spaced.length - 1];
+    if (haversineMeters(prev[0], prev[1], s.lat, s.lon) >= minSpacingMeters) {
+      spaced.push([s.lat, s.lon]);
     }
   }
+  return spaced;
+}
 
+function buildTrackFromRecordedGeoPoints(params: {
+  sourceTrack: TrackDefinition;
+  points: Array<{ lat: number; lon: number }>;
+  idPrefix: string;
+  defaultName: string;
+  locationPrefix: string;
+  gateWidthMeters: number;
+  customName?: string;
+}): TrackDefinition | null {
+  const {
+    sourceTrack,
+    points,
+    idPrefix,
+    defaultName,
+    locationPrefix,
+    gateWidthMeters,
+    customName,
+  } = params;
+  if (!points || points.length < 4) return null;
+
+  const spacedCoords = downsampleSpacedCoords(points, 12);
   if (spacedCoords.length < 3) return null;
 
   const first = spacedCoords[0];
@@ -329,19 +346,61 @@ export function buildTrackFromLapRecord(params: {
     endGapM <= 85 || sourceTrack.mode === 'circuit' ? 'circuit' : 'point_to_point';
 
   const lenM = Math.round(polylineLengthMeters(spacedCoords, inferredMode === 'circuit'));
-  const cleanName =
-    customName?.trim() || `${sourceTrack.name} (L${lap.lapNumber} Layout)`;
+  const cleanName = customName?.trim() || defaultName;
   const baseSlug = sourceTrack.id.replace(/^custom_/, '').replace(/_layout_.*/, '');
 
   return buildTrackFromLatLonPoints({
-    id: `custom_${baseSlug}_lap_${Date.now().toString(36)}`,
+    id: `custom_${baseSlug}_${idPrefix}_${Date.now().toString(36)}`,
     name: cleanName,
-    location: `From Lap ${lap.lapNumber} • ${(lenM / 1000).toFixed(2)} km`,
+    location: `${locationPrefix} • ${(lenM / 1000).toFixed(2)} km`,
     mode: inferredMode,
-    category: inferredMode === 'point_to_point' ? 'hillclimb' : lenM <= 1500 ? 'karting' : 'circuit',
+    category:
+      inferredMode === 'point_to_point' ? 'hillclimb' : lenM <= 1500 ? 'karting' : 'circuit',
     coords: spacedCoords,
     gateWidthMeters,
     isCustom: true,
     preserveStartOrder: true,
+  });
+}
+
+/** Convert a completed recorded/simulated lap trace into a reusable custom track layout. */
+export function buildTrackFromLapRecord(params: {
+  sourceTrack: TrackDefinition;
+  lap: LapRecord;
+  customName?: string;
+  gateWidthMeters: number;
+}): TrackDefinition | null {
+  const { sourceTrack, lap, customName, gateWidthMeters } = params;
+  return buildTrackFromRecordedGeoPoints({
+    sourceTrack,
+    points: lap.samples ?? [],
+    idPrefix: 'lap',
+    defaultName: `${sourceTrack.name} (L${lap.lapNumber} Layout)`,
+    locationPrefix: `From Lap ${lap.lapNumber}`,
+    gateWidthMeters,
+    customName,
+  });
+}
+
+/** Convert live ridden GPS trail points (e.g., on Open Track at an unlisted venue) into a saved track layout. */
+export function buildTrackFromBreadcrumbTrail(params: {
+  sourceTrack: TrackDefinition;
+  trail: Array<{ lat: number; lon: number }>;
+  customName?: string;
+  gateWidthMeters: number;
+}): TrackDefinition | null {
+  const { sourceTrack, trail, customName, gateWidthMeters } = params;
+  const fallbackName =
+    sourceTrack.id === 'custom-open-road'
+      ? 'Recorded Track Layout'
+      : `${sourceTrack.name} (Mapped)`;
+  return buildTrackFromRecordedGeoPoints({
+    sourceTrack,
+    points: trail,
+    idPrefix: 'mapped',
+    defaultName: fallbackName,
+    locationPrefix: 'Mapped From Live GPS',
+    gateWidthMeters,
+    customName,
   });
 }

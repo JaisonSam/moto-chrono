@@ -8,6 +8,7 @@ import {
   LocateFixed,
   Maximize2,
   Minus,
+  Navigation,
   Palette,
   Play,
   Plus,
@@ -24,6 +25,7 @@ import {
   buildDrawnTrackDefinition,
   buildShortcutPreview,
   buildShortcutTrackDefinition,
+  buildTrackFromBreadcrumbTrail,
   measurePathMeters,
   projectPointOntoClosedTrack,
   type ShortcutKeepSide,
@@ -202,8 +204,12 @@ export function TrackMapCanvas({
   const [tileTick, setTileTick] = useState(0);
   const [size, setSize] = useState({ width: 420, height: 320 });
 
-  // Interactive pan/zoom & gate placement state
+  // Interactive pan/zoom & Follow-Bike camera state
   const [manualView, setManualView] = useState<ViewportOverride | null>(null);
+  const [followBike, setFollowBike] = useState(() => track.centerline.length === 0);
+  const [followZoom, setFollowZoom] = useState(18.5);
+  const followCameraRef = useRef({ followBike, manualView });
+  followCameraRef.current = { followBike, manualView };
   const [gateEditorOpen, setGateEditorOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<GatePlacementTool | null>(null);
   const [selectedGateId, setSelectedGateId] = useState<string | null>(null);
@@ -261,6 +267,8 @@ export function TrackMapCanvas({
   // Reset manual pan/zoom and layout draft when switching tracks
   useEffect(() => {
     setManualView(null);
+    setFollowBike(track.centerline.length === 0);
+    setFollowZoom(18.5);
     setSelectedGateId(null);
     setActiveTool(null);
     setStatusNote(null);
@@ -293,7 +301,7 @@ export function TrackMapCanvas({
     return () => ro.disconnect();
   }, []);
 
-  // Non-passive mouse-wheel zoom on canvas
+  // Non-passive mouse-wheel zoom on canvas (preserves Follow-Bike tracking when active)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -302,6 +310,10 @@ export function TrackMapCanvas({
       if (!vp) return;
       e.preventDefault();
       const deltaZoom = e.deltaY < 0 ? 0.6 : -0.6;
+      if (followCameraRef.current.followBike && !followCameraRef.current.manualView) {
+        setFollowZoom((z) => Math.max(11, Math.min(19.6, z + deltaZoom)));
+        return;
+      }
       setManualView((prev) => {
         const base = prev ?? {
           centerLat: vp.centerLat,
@@ -310,7 +322,7 @@ export function TrackMapCanvas({
         };
         return {
           ...base,
-          zoom: Math.max(10.5, Math.min(18.8, base.zoom + deltaZoom)),
+          zoom: Math.max(10.5, Math.min(19.6, base.zoom + deltaZoom)),
         };
       });
     };
@@ -380,12 +392,17 @@ export function TrackMapCanvas({
       }
     };
 
+    const autoFollowView: ViewportOverride | null =
+      followBike && sample && !manualView
+        ? { centerLat: sample.lat, centerLon: sample.lon, zoom: followZoom }
+        : null;
+
     const satViewport = computeSatelliteViewport(
       boundsCoords,
       size.width,
       size.height,
       28,
-      manualView,
+      manualView ?? autoFollowView,
     );
     lastViewportRef.current = satViewport;
 
@@ -803,6 +820,8 @@ export function TrackMapCanvas({
     colorMode,
     mapLayer,
     manualView,
+    followBike,
+    followZoom,
     selectedGateId,
     activeTool,
     layoutEditorOpen,
@@ -826,6 +845,10 @@ export function TrackMapCanvas({
   const adjustZoom = (delta: number) => {
     const vp = lastViewportRef.current;
     if (!vp) return;
+    if (followBike && !manualView) {
+      setFollowZoom((z) => Math.max(11, Math.min(19.6, z + delta)));
+      return;
+    }
     setManualView((prev) => {
       const base = prev ?? {
         centerLat: vp.centerLat,
@@ -834,9 +857,18 @@ export function TrackMapCanvas({
       };
       return {
         ...base,
-        zoom: Math.max(10.5, Math.min(18.8, base.zoom + delta)),
+        zoom: Math.max(10.5, Math.min(19.6, base.zoom + delta)),
       };
     });
+  };
+
+  const toggleFollowBike = () => {
+    if (manualView) {
+      setManualView(null);
+      setFollowBike(true);
+      return;
+    }
+    setFollowBike((prev) => !prev);
   };
 
   const centerOnMyGps = () => {
@@ -850,7 +882,7 @@ export function TrackMapCanvas({
         setManualView({
           centerLat: pos.coords.latitude,
           centerLon: pos.coords.longitude,
-          zoom: 16.5,
+          zoom: 18.4,
         });
         setStatusNote(null);
       },
@@ -1529,7 +1561,32 @@ export function TrackMapCanvas({
           </div>
         ) : null}
 
-        {/* Zoom / Pan Reset / My GPS Map Controls */}
+        {/* Follow-Bike Unlisted Track Action (Convert Ridden Path to Track Layout) */}
+        {track.centerline.length === 0 && trail.length >= 12 && onSaveCustomTrack ? (
+          <button
+            type="button"
+            onClick={() => {
+              const mapped = buildTrackFromBreadcrumbTrail({
+                sourceTrack: track,
+                trail,
+                gateWidthMeters,
+              });
+              if (mapped) {
+                onSaveCustomTrack(mapped);
+                setManualView(null);
+              }
+            }}
+            className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-red-500/70 bg-black/90 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-xs transition hover:bg-red-600"
+            title="Convert the GPS path you just rode under satellite view into a saved track layout"
+          >
+            <Route className="h-3.5 w-3.5 text-red-400" />
+            <span>
+              Save Ridden Track ({Math.round(measurePathMeters(trail, false))} m)
+            </span>
+          </button>
+        ) : null}
+
+        {/* Zoom / Follow-Bike / Pan Reset / My GPS Map Controls */}
         <div className="absolute top-2.5 right-2.5 flex flex-col gap-1">
           <button
             type="button"
@@ -1549,10 +1606,30 @@ export function TrackMapCanvas({
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
+          <button
+            type="button"
+            onClick={toggleFollowBike}
+            className={`flex h-7 w-7 items-center justify-center rounded-md border backdrop-blur-xs transition ${
+              followBike && !manualView
+                ? 'border-red-500 bg-red-600 text-white'
+                : 'border-neutral-700 bg-black/85 text-neutral-300 hover:border-red-500/50 hover:text-white'
+            }`}
+            title={
+              followBike && !manualView
+                ? 'Follow-Bike camera active (zoomed onto rider)'
+                : 'Lock satellite camera to follow bike'
+            }
+            aria-label="Follow bike camera"
+          >
+            <Navigation className="h-3.5 w-3.5" />
+          </button>
           {manualView ? (
             <button
               type="button"
-              onClick={() => setManualView(null)}
+              onClick={() => {
+                setManualView(null);
+                if (track.centerline.length > 0) setFollowBike(false);
+              }}
               className="flex h-7 w-7 items-center justify-center rounded-md border border-red-500/60 bg-black/85 text-red-400 backdrop-blur-xs hover:border-red-400"
               title="Fit track to screen"
               aria-label="Fit track"
