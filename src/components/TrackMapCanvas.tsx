@@ -1101,6 +1101,25 @@ export function TrackMapCanvas({
 
           <button
             type="button"
+            onClick={toggleFollowBike}
+            className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+              followBike && !manualView
+                ? 'border-red-500 bg-red-600 text-white'
+                : 'border-neutral-700 bg-neutral-900 text-neutral-300 hover:border-red-500/50 hover:text-white'
+            }`}
+            title={
+              followBike && !manualView
+                ? 'Follow-Bike camera active (zoomed onto rider)'
+                : 'Lock satellite camera to follow bike'
+            }
+            aria-label="Follow bike camera"
+          >
+            <Navigation className="h-3 w-3" />
+            <span>Follow</span>
+          </button>
+
+          <button
+            type="button"
             onClick={cycleColorMode}
             className="flex items-center gap-1 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-[11px] font-medium text-neutral-200 transition hover:border-red-500/50"
             title="Cycle track trace color mode"
@@ -1561,32 +1580,43 @@ export function TrackMapCanvas({
           </div>
         ) : null}
 
-        {/* Follow-Bike Unlisted Track Action (Convert Ridden Path to Track Layout) */}
-        {track.centerline.length === 0 && trail.length >= 12 && onSaveCustomTrack ? (
-          <button
-            type="button"
-            onClick={() => {
-              const mapped = buildTrackFromBreadcrumbTrail({
-                sourceTrack: track,
-                trail,
-                gateWidthMeters,
-              });
-              if (mapped) {
-                onSaveCustomTrack(mapped);
-                setManualView(null);
-              }
-            }}
-            className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-red-500/70 bg-black/90 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-xs transition hover:bg-red-600"
-            title="Convert the GPS path you just rode under satellite view into a saved track layout"
-          >
-            <Route className="h-3.5 w-3.5 text-red-400" />
-            <span>
-              Save Ridden Track ({Math.round(measurePathMeters(trail, false))} m)
-            </span>
-          </button>
+        {/* Follow-Bike Unlisted Track Status & One-Tap Conversion */}
+        {track.centerline.length === 0 && onSaveCustomTrack ? (
+          trail.length >= 12 ? (
+            <button
+              type="button"
+              onClick={() => {
+                const mapped = buildTrackFromBreadcrumbTrail({
+                  sourceTrack: track,
+                  trail,
+                  gateWidthMeters,
+                });
+                if (mapped) {
+                  onSaveCustomTrack(mapped);
+                  setManualView(null);
+                }
+              }}
+              className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-red-500/70 bg-black/90 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg backdrop-blur-xs transition hover:bg-red-600"
+              title="Convert the GPS path you just rode under satellite view into a saved track layout"
+            >
+              <Route className="h-3.5 w-3.5 text-red-400" />
+              <span>
+                Save Ridden Track ({Math.round(measurePathMeters(trail, false))} m)
+              </span>
+            </button>
+          ) : (
+            <div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-black/85 px-2.5 py-1 text-[10px] font-semibold text-neutral-200 backdrop-blur-xs">
+              <Navigation className="h-3 w-3 text-red-400" />
+              <span>
+                {trail.length > 0
+                  ? `Mapping Track (${trail.length}/12 pts)…`
+                  : 'Open Track • Follow-Bike Live — Ride to map path'}
+              </span>
+            </div>
+          )
         ) : null}
 
-        {/* Zoom / Follow-Bike / Pan Reset / My GPS Map Controls */}
+        {/* Zoom / Pan Reset / My GPS Map Controls */}
         <div className="absolute top-2.5 right-2.5 flex flex-col gap-1">
           <button
             type="button"
@@ -1605,23 +1635,6 @@ export function TrackMapCanvas({
             aria-label="Zoom out"
           >
             <Minus className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleFollowBike}
-            className={`flex h-7 w-7 items-center justify-center rounded-md border backdrop-blur-xs transition ${
-              followBike && !manualView
-                ? 'border-red-500 bg-red-600 text-white'
-                : 'border-neutral-700 bg-black/85 text-neutral-300 hover:border-red-500/50 hover:text-white'
-            }`}
-            title={
-              followBike && !manualView
-                ? 'Follow-Bike camera active (zoomed onto rider)'
-                : 'Lock satellite camera to follow bike'
-            }
-            aria-label="Follow bike camera"
-          >
-            <Navigation className="h-3.5 w-3.5" />
           </button>
           {manualView ? (
             <button

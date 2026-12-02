@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moto-chrono-v3';
+const CACHE_NAME = 'moto-chrono-v4';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,10 +30,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.html') ||
     (req.headers.get('accept') || '').includes('text/html');
 
-  // Always network-first for HTML so hashed Vite asset links never go stale
+  // Always bypass HTTP cache for HTML so new deployments load immediately
   if (isHtmlNav) {
     event.respondWith(
-      fetch(req)
+      fetch(new Request(req, { cache: 'no-store' }))
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();

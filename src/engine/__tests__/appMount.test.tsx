@@ -52,9 +52,9 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.queryByTitle(/Online Track Standings/i)).toBeNull();
     expect(screen.queryByLabelText('Open rider account and database')).toBeNull();
 
-    // Follow-Bike camera button exists and toggles cleanly; Open Track / Live GPS enables it automatically
+    // Follow-Bike camera button exists in toolbar and toggles cleanly; Open Track / Live GPS enables it automatically
     const followBtn = screen.getByLabelText('Follow bike camera');
-    expect(followBtn.className).toContain('bg-black/85');
+    expect(followBtn.className).toContain('bg-neutral-900');
     fireEvent.click(followBtn);
     expect(screen.getByLabelText('Follow bike camera').className).toContain('bg-red-600');
 
@@ -62,6 +62,7 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     fireEvent.click(screen.getByTitle('Select track or configure gates'));
     fireEvent.click(screen.getByText('Open Track / Live GPS'));
     expect(screen.getByLabelText('Follow bike camera').className).toContain('bg-red-600');
+    expect(screen.getByText(/Open Track • Follow-Bike Live/i)).toBeTruthy();
 
     // Open interactive map Route Layout editor (Shortcut / Draw / Save Layout)
     fireEvent.click(screen.getByText('Edit Route'));

@@ -424,10 +424,23 @@ export function TrackSetupModal({
                   })}
                 </div>
               ) : !searching ? (
-                <div className="rounded-xl border border-dashed border-neutral-800 bg-black/50 p-6 text-center text-xs text-neutral-400">
-                  Tap <strong className="text-white">Use My GPS</strong> or enter a city
-                  name to find nearby karting tracks, mini-moto circuits (~75 km/h ideal), and full
-                  raceways from OpenStreetMap.
+                <div className="space-y-3 rounded-xl border border-dashed border-neutral-800 bg-black/50 p-5 text-center text-xs text-neutral-400">
+                  <p>
+                    Tap <strong className="text-white">Use My GPS</strong> or enter a city name to
+                    find nearby karting tracks, mini-moto circuits (~75 km/h ideal), and full
+                    raceways from OpenStreetMap.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTrack('custom-open-road');
+                      onClose();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/50 bg-red-600/20 px-3 py-1.5 text-xs font-bold text-red-200 transition hover:bg-red-600 hover:text-white"
+                  >
+                    <Route className="h-3.5 w-3.5" />
+                    <span>Venue Not Listed? Open Live GPS & Follow-Bike Map</span>
+                  </button>
                 </div>
               ) : null}
             </div>
