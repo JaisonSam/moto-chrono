@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
+import { RiderAccountModal } from '../../components/RiderAccountModal';
 
 beforeAll(() => {
   class ResizeObserverStub {
@@ -76,5 +77,51 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.getByText(/Rider Account & Database/i)).toBeTruthy();
     expect(screen.getByText(/Local Storage Engine/i)).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Close rider account modal'));
+  });
+
+  it('shows Log Out button in RiderAccountModal profile section when signed in and triggers sign out', () => {
+    const onSignOut = vi.fn().mockResolvedValue(undefined);
+    render(
+      <RiderAccountModal
+        open
+        onClose={() => {}}
+        riderProfile={{
+          id: 'user_uuid_1',
+          handle: 'jaison_r15',
+          displayName: 'Jaison Sam',
+          bikeName: 'R15M',
+          bikeClass: '155cc Track',
+          homeCity: 'Bengaluru',
+          email: 'jaison@example.com',
+          isLocalDraft: false,
+        }}
+        cloudMode="supabase"
+        cloudSyncBusy={false}
+        cloudMessage={null}
+        dbStats={{
+          engine: 'IndexedDB',
+          dbName: 'moto_chrono_db',
+          sessionCount: 2,
+          lapCount: 8,
+          customTrackCount: 1,
+          gateOverrideCount: 1,
+          pendingSyncCount: 1,
+          syncedCount: 1,
+        }}
+        onSaveProfile={() => {}}
+        onSignUp={async () => true}
+        onSignIn={async () => true}
+        onSignOut={onSignOut}
+        onSyncPendingSessions={async () => {}}
+        onSaveSupabaseConfig={async () => true}
+        onDisconnectSupabaseConfig={async () => {}}
+      />,
+    );
+
+    expect(screen.getByText(/Signed In as @jaison_r15/i)).toBeTruthy();
+    const logoutButtons = screen.getAllByRole('button', { name: /Log Out/i });
+    expect(logoutButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(logoutButtons[0]);
+    expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 });

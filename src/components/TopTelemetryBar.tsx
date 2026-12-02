@@ -32,6 +32,7 @@ interface TopTelemetryBarProps {
   wakeLockActive: boolean;
   wakeLockSupported: boolean;
   riderHandle: string;
+  isSignedIn?: boolean;
   cloudMode: CloudMode;
   onToggleWakeLock: () => void;
   onOpenTrackModal: () => void;
@@ -51,6 +52,7 @@ export function TopTelemetryBar({
   wakeLockActive,
   wakeLockSupported,
   riderHandle,
+  isSignedIn = false,
   cloudMode,
   onToggleWakeLock,
   onOpenTrackModal,
@@ -244,13 +246,17 @@ export function TopTelemetryBar({
           <button
             type="button"
             onClick={onOpenAccountModal}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-2 text-xs font-semibold text-white transition hover:border-red-500/50"
+            className={`flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold text-white transition ${
+              isSignedIn
+                ? 'border-red-500/50 bg-red-600/15 hover:bg-red-600/25'
+                : 'border-neutral-700 bg-neutral-900 hover:border-red-500/50'
+            }`}
             title="Rider Account, IndexedDB & Supabase Cloud Sync"
             aria-label="Open rider account and database"
           >
             <User
               className={`h-3.5 w-3.5 ${
-                cloudMode === 'supabase' ? 'text-red-500' : 'text-neutral-300'
+                isSignedIn || cloudMode === 'supabase' ? 'text-red-500' : 'text-neutral-300'
               }`}
             />
             <span className="hidden lg:inline truncate max-w-[90px]">@{riderHandle}</span>

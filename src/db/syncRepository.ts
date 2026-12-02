@@ -117,9 +117,9 @@ export async function signUpWithSupabase(params: {
   }
 
   const profile: RiderProfile = {
-    id: data.user.id,
-    handle: cleanHandle,
-    displayName: params.displayName.trim() || cleanHandle,
+    id: data.session ? data.user.id : 'local_rider',
+    handle: data.session ? cleanHandle : 'rider_local',
+    displayName: data.session ? params.displayName.trim() || cleanHandle : 'Local Rider',
     bikeName: params.bikeName.trim(),
     bikeClass: params.bikeClass.trim() || 'MiniMoto / Street',
     homeCity: params.homeCity.trim(),
@@ -131,7 +131,7 @@ export async function signUpWithSupabase(params: {
     profile,
     message: data.session
       ? 'Rider account created and signed in.'
-      : 'Account created — confirm your email if verification is enabled in Supabase.',
+      : 'Account created — check your email to confirm before signing in.',
   };
 }
 

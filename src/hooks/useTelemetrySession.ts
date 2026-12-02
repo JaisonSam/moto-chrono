@@ -16,6 +16,7 @@ import {
 import {
   clearRuntimeSupabaseConfig,
   getCloudMode,
+  getSupabaseClient,
   getSupabaseConfig,
   saveRuntimeSupabaseConfig,
 } from '../db/supabaseClient';
@@ -801,9 +802,11 @@ export function useTelemetrySession() {
     setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
   }, [trackPbLap]);
 
-  // Hydrate offline IndexedDB + Supabase authenticated user on mount
+  // Hydrate offline IndexedDB + Supabase authenticated user & auth state changes on mount
   useEffect(() => {
     let active = true;
+    let cloudSessionResolved = false;
+
     void hydrateDatabaseState().then((res) => {
       if (!active) return;
       setDbEngine(res.engine);
@@ -813,17 +816,62 @@ export function useTelemetrySession() {
       if (res.customTracks.length > 0) {
         setCustomTracks(res.customTracks);
       }
-      if (res.riderProfile) {
+      if (res.riderProfile && !cloudSessionResolved) {
         setRiderProfile(res.riderProfile);
       }
     });
 
-    if (getCloudMode() === 'supabase') {
+    const client = getSupabaseClient();
+    if (getCloudMode() === 'supabase' && client) {
       void fetchCurrentCloudUser().then((cloudProf) => {
-        if (!active || !cloudProf) return;
-        setRiderProfile(cloudProf);
-        saveRiderProfileSync(cloudProf);
+        if (!active) return;
+        cloudSessionResolved = Boolean(cloudProf);
+        if (cloudProf) {
+          setRiderProfile(cloudProf);
+          saveRiderProfileSync(cloudProf);
+        } else {
+          setRiderProfile((prev) =>
+            prev.isLocalDraft
+              ? prev
+              : { ...prev, id: 'local_rider', email: null, isLocalDraft: true },
+          );
+        }
       });
+
+      const {
+        data: { subscription },
+      } = client.auth.onAuthStateChange((event) => {
+        if (!active) return;
+        if (event === 'SIGNED_OUT') {
+          cloudSessionResolved = false;
+          setRiderProfile((prev) => {
+            const fallback: RiderProfile = {
+              ...prev,
+              id: 'local_rider',
+              handle: 'rider_local',
+              displayName: 'Local Rider',
+              email: null,
+              isLocalDraft: true,
+            };
+            saveRiderProfileSync(fallback);
+            return fallback;
+          });
+          return;
+        }
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          void fetchCurrentCloudUser().then((cloudProf) => {
+            if (!active || !cloudProf) return;
+            cloudSessionResolved = true;
+            setRiderProfile(cloudProf);
+            saveRiderProfileSync(cloudProf);
+          });
+        }
+      });
+
+      return () => {
+        active = false;
+        subscription.unsubscribe();
+      };
     }
 
     return () => {
@@ -922,12 +970,14 @@ export function useTelemetrySession() {
     const fallback: RiderProfile = {
       ...riderProfile,
       id: 'local_rider',
+      handle: 'rider_local',
+      displayName: 'Local Rider',
       email: null,
       isLocalDraft: true,
     };
     setRiderProfile(fallback);
     saveRiderProfileSync(fallback);
-    setCloudMessage('Signed out of cloud account (local database remains active).');
+    setCloudMessage('Logged out of cloud account (local IndexedDB remains active).');
   }, [riderProfile]);
 
   const syncPendingSessionsToCloud = useCallback(async () => {

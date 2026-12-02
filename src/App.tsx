@@ -69,6 +69,7 @@ export function App() {
         wakeLockActive={wakeLock.isActive}
         wakeLockSupported={wakeLock.isSupported}
         riderHandle={session.riderProfile.handle}
+        isSignedIn={!session.riderProfile.isLocalDraft && session.cloudMode === 'supabase'}
         cloudMode={session.cloudMode}
         onToggleWakeLock={wakeLock.toggleWakeLock}
         onOpenTrackModal={() => setTrackModalOpen(true)}

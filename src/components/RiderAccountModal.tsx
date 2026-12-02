@@ -63,6 +63,10 @@ export function RiderAccountModal({
   const [bikeName, setBikeName] = useState(riderProfile.bikeName);
   const [bikeClass, setBikeClass] = useState(riderProfile.bikeClass);
   const [homeCity, setHomeCity] = useState(riderProfile.homeCity);
+  const [signupHandle, setSignupHandle] = useState(
+    riderProfile.handle === 'rider_local' ? '' : riderProfile.handle,
+  );
+  const [signupBike, setSignupBike] = useState(riderProfile.bikeName);
 
   const existingCfg = getSupabaseConfig();
   const [supabaseUrl, setSupabaseUrl] = useState(existingCfg.url);
@@ -94,9 +98,9 @@ export function RiderAccountModal({
       await onSignUp({
         email,
         password,
-        handle,
-        displayName,
-        bikeName,
+        handle: signupHandle.trim() || handle,
+        displayName: displayName === 'Local Rider' ? signupHandle.trim() : displayName,
+        bikeName: signupBike.trim() || bikeName,
         bikeClass,
         homeCity,
       });
@@ -202,93 +206,119 @@ export function RiderAccountModal({
             </div>
           </div>
 
-          {/* 2. Supabase Account Sign In / Create Account (when configured & signed out) */}
-          {cloudMode === 'supabase' && !isSignedInCloud ? (
-            <div className="rounded-xl border border-neutral-800 bg-black/75 p-3.5">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="display-heading text-xs font-bold uppercase tracking-wider text-white">
-                  MotoChrono Cloud Account
-                </span>
-                <div className="flex rounded-lg border border-neutral-800 bg-neutral-950 p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setAuthMode('signin')}
-                    className={`rounded px-2 py-0.5 font-semibold ${
-                      authMode === 'signin' ? 'bg-neutral-800 text-white' : 'text-neutral-400'
-                    }`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAuthMode('signup')}
-                    className={`rounded px-2 py-0.5 font-semibold ${
-                      authMode === 'signup' ? 'bg-red-600 text-white' : 'text-neutral-400'
-                    }`}
-                  >
-                    Create Account
-                  </button>
+          {/* 2. Supabase Account Sign In / Create Account OR Signed-In Status */}
+          {cloudMode === 'supabase' ? (
+            isSignedInCloud ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-700 bg-black/75 p-3.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-red-500" />
+                    <span className="display-heading text-xs font-bold uppercase tracking-wider text-white">
+                      Signed In as @{riderProfile.handle}
+                    </span>
+                  </div>
+                  {riderProfile.email ? (
+                    <p className="mt-0.5 text-xs text-neutral-400">{riderProfile.email}</p>
+                  ) : null}
                 </div>
-              </div>
 
-              <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2.5">
-                {authMode === 'signup' ? (
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void onSignOut()}
+                  className="flex items-center gap-1.5 rounded-lg border border-red-500/60 bg-red-600/20 px-3 py-1.5 text-xs font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Log Out</span>
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-neutral-800 bg-black/75 p-3.5">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="display-heading text-xs font-bold uppercase tracking-wider text-white">
+                    MotoChrono Cloud Account
+                  </span>
+                  <div className="flex rounded-lg border border-neutral-800 bg-neutral-950 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode('signin')}
+                      className={`rounded px-2 py-0.5 font-semibold ${
+                        authMode === 'signin' ? 'bg-neutral-800 text-white' : 'text-neutral-400'
+                      }`}
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode('signup')}
+                      className={`rounded px-2 py-0.5 font-semibold ${
+                        authMode === 'signup' ? 'bg-red-600 text-white' : 'text-neutral-400'
+                      }`}
+                    >
+                      Create Account
+                    </button>
+                  </div>
+                </div>
+
+                <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2.5">
+                  {authMode === 'signup' ? (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={32}
+                        value={signupHandle}
+                        onChange={(e) => setSignupHandle(e.target.value)}
+                        placeholder="Rider handle (e.g. jaison_r15)"
+                        className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={signupBike}
+                        onChange={(e) => setSignupBike(e.target.value)}
+                        placeholder="Motorcycle (e.g. MiniGP 155)"
+                        className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
+                      />
+                    </div>
+                  ) : null}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <input
-                      type="text"
+                      type="email"
                       required
-                      minLength={2}
-                      maxLength={32}
-                      value={handle}
-                      onChange={(e) => setHandle(e.target.value)}
-                      placeholder="Rider handle (e.g. jaison_r15)"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Rider email"
                       className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
                     />
                     <input
-                      type="text"
-                      value={bikeName}
-                      onChange={(e) => setBikeName(e.target.value)}
-                      placeholder="Motorcycle (e.g. MiniGP 155)"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Password (min 6 chars)"
                       className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
                     />
                   </div>
-                ) : null}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Rider email"
-                    className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
-                  />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password (min 6 chars)"
-                    className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={cloudSyncBusy}
-                  className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-red-500 disabled:opacity-50"
-                >
-                  {authMode === 'signup' ? (
-                    <>
-                      <UserPlus className="h-3.5 w-3.5" /> Create Rider Account
-                    </>
-                  ) : (
-                    <>
-                      <User className="h-3.5 w-3.5" /> Sign In to Sync & Compare
-                    </>
-                  )}
-                </button>
-              </form>
-            </div>
+                  <button
+                    type="submit"
+                    disabled={cloudSyncBusy}
+                    className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-red-500 disabled:opacity-50"
+                  >
+                    {authMode === 'signup' ? (
+                      <>
+                        <UserPlus className="h-3.5 w-3.5" /> Create Rider Account
+                      </>
+                    ) : (
+                      <>
+                        <User className="h-3.5 w-3.5" /> Sign In to Sync & Compare
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
+            )
           ) : null}
 
           {/* 3. Rider Profile (always editable locally + synced when authenticated) */}
@@ -306,10 +336,11 @@ export function RiderAccountModal({
               {isSignedInCloud ? (
                 <button
                   type="button"
+                  disabled={cloudSyncBusy}
                   onClick={() => void onSignOut()}
-                  className="flex items-center gap-1 rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-[10px] font-semibold text-neutral-300 hover:border-red-500/50 hover:text-white"
+                  className="flex items-center gap-1 rounded-md border border-red-500/50 bg-red-600/15 px-2.5 py-1 text-[11px] font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
                 >
-                  <LogOut className="h-3 w-3" /> Sign Out
+                  <LogOut className="h-3 w-3" /> Log Out
                 </button>
               ) : (
                 <span className="rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] text-neutral-400">
@@ -367,14 +398,28 @@ export function RiderAccountModal({
               </label>
             </div>
 
-            <button
-              type="submit"
-              disabled={cloudSyncBusy}
-              className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-bold text-white transition hover:border-red-500/60"
-            >
-              <Save className="h-3.5 w-3.5 text-red-400" />
-              <span>Save Profile</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="submit"
+                disabled={cloudSyncBusy}
+                className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-bold text-white transition hover:border-red-500/60"
+              >
+                <Save className="h-3.5 w-3.5 text-red-400" />
+                <span>Save Profile</span>
+              </button>
+
+              {isSignedInCloud ? (
+                <button
+                  type="button"
+                  disabled={cloudSyncBusy}
+                  onClick={() => void onSignOut()}
+                  className="flex items-center gap-1.5 rounded-lg border border-red-500/60 bg-red-600/20 px-3 py-1.5 text-xs font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Log Out</span>
+                </button>
+              ) : null}
+            </div>
           </form>
 
           {/* 4. Supabase Connection Setup */}
