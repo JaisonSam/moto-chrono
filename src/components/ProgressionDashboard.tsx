@@ -32,6 +32,7 @@ interface ProgressionDashboardProps {
   track: TrackDefinition;
   snapshot: LiveTimingSnapshot;
   savedSessions: SavedSessionSummary[];
+  deviceConnected?: boolean;
   onLoadSampleSession: () => void;
   onSwitchToDash: () => void;
   onToggleLapValid?: (lapNumber: number) => void;
@@ -49,6 +50,7 @@ export function ProgressionDashboard({
   track,
   snapshot,
   savedSessions,
+  deviceConnected = false,
   onLoadSampleSession,
   onSwitchToDash,
   onToggleLapValid,
@@ -129,20 +131,22 @@ export function ProgressionDashboard({
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={onLoadSampleSession}
-            className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white transition hover:bg-red-500"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Load 4-Lap Demo Session</span>
-          </button>
+          {!deviceConnected ? (
+            <button
+              type="button"
+              onClick={onLoadSampleSession}
+              className="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white transition hover:bg-red-500"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>Load 4-Lap Demo Session</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onSwitchToDash}
             className="rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white transition hover:border-neutral-500"
           >
-            Back to Live Dash
+            {deviceConnected ? 'Go to Split Dash to Record Laps' : 'Back to Split Dash'}
           </button>
         </div>
       </section>

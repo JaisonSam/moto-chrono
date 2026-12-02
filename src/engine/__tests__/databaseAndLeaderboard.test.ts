@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLocalDatabaseStats,
+  loadShadowSessions,
   MOTO_CHRONO_DB_NAME,
+  saveShadowSessions,
 } from '../../db/indexedDb';
 import { getCloudMode, getSupabaseConfig } from '../../db/supabaseClient';
-import { buildCloudLapPayloads, buildCloudSessionPayload } from '../../db/syncRepository';
+import {
+  buildCloudLapPayloads,
+  buildCloudSessionPayload,
+  syncSessionToCloud,
+} from '../../db/syncRepository';
 import {
   buildPreviewBenchmarkRivals,
   computeHeadToHeadComparison,
@@ -117,7 +123,7 @@ describe('Leaderboard ranking & database repository helpers', () => {
     vi.unstubAllEnvs();
   });
 
-  it('computes rank & local database statistics cleanly without cloud credentials', () => {
+  it('computes rank & local database statistics while excluding simulation sessions from storage and cloud sync', async () => {
     const ranked = rankLeaderboardEntries([], null);
     expect(ranked).toEqual([]);
 
@@ -131,36 +137,49 @@ describe('Leaderboard ranking & database repository helpers', () => {
     expect(getSupabaseConfig().source).toBe('env');
     expect(getCloudMode()).toBe('supabase');
 
+    const simSession: SavedSessionSummary = {
+      id: 'sim_ignored',
+      trackId: 'aruani-grid',
+      trackName: 'Aruani Grid',
+      source: 'sim',
+      syncStatus: 'pending_sync',
+      createdAtIso: '2026-12-01T00:00:00.000Z',
+      bestLapMs: 52000,
+      lapCount: 5,
+      maxSpeedKmh: 76,
+      maxLeanDeg: 41,
+      laps: [],
+    };
+    const espSession: SavedSessionSummary = {
+      id: 's1',
+      trackId: 'aruani-grid',
+      trackName: 'Aruani Grid',
+      source: 'esp32_import',
+      syncStatus: 'pending_sync',
+      createdAtIso: '2026-12-01T00:00:00.000Z',
+      bestLapMs: 54000,
+      lapCount: 4,
+      maxSpeedKmh: 75,
+      maxLeanDeg: 40,
+      laps: [],
+    };
+    const phoneSession: SavedSessionSummary = {
+      id: 's2',
+      trackId: 'aruani-grid',
+      trackName: 'Aruani Grid',
+      source: 'phone_gps',
+      syncStatus: 'synced',
+      createdAtIso: '2026-12-01T01:00:00.000Z',
+      bestLapMs: 53500,
+      lapCount: 3,
+      maxSpeedKmh: 76,
+      maxLeanDeg: 42,
+      laps: [],
+    };
+
     const stats = buildLocalDatabaseStats({
       engine: 'IndexedDB',
-      sessions: [
-        {
-          id: 's1',
-          trackId: 'aruani-grid',
-          trackName: 'Aruani Grid',
-          source: 'sim',
-          syncStatus: 'pending_sync',
-          createdAtIso: '2026-12-01T00:00:00.000Z',
-          bestLapMs: 54000,
-          lapCount: 4,
-          maxSpeedKmh: 75,
-          maxLeanDeg: 40,
-          laps: [],
-        },
-        {
-          id: 's2',
-          trackId: 'aruani-grid',
-          trackName: 'Aruani Grid',
-          source: 'phone_gps',
-          syncStatus: 'synced',
-          createdAtIso: '2026-12-01T01:00:00.000Z',
-          bestLapMs: 53500,
-          lapCount: 3,
-          maxSpeedKmh: 76,
-          maxLeanDeg: 42,
-          laps: [],
-        },
-      ],
+      sessions: [simSession, espSession, phoneSession],
       customTrackCount: 2,
       gateOverrideCount: 1,
     });
@@ -172,6 +191,21 @@ describe('Leaderboard ranking & database repository helpers', () => {
     expect(stats.syncedCount).toBe(1);
     expect(stats.customTrackCount).toBe(2);
     expect(stats.gateOverrideCount).toBe(1);
+
+    const storageMap = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+    });
+    saveShadowSessions([simSession, espSession]);
+    const loadedShadow = loadShadowSessions();
+    expect(loadedShadow.map((s) => s.id)).toEqual(['s1']);
+    vi.unstubAllGlobals();
+
+    const cloudSimRes = await syncSessionToCloud({ session: simSession, userId: 'user_1' });
+    expect(cloudSimRes.ok).toBe(false);
+    expect(cloudSimRes.error).toMatch(/Simulation sessions/i);
   });
 
   it('rounds floating-point millisecond telemetry values to Postgres integers for cloud sync', () => {
@@ -179,7 +213,7 @@ describe('Leaderboard ranking & database repository helpers', () => {
       id: 'sess_float_test',
       trackId: 'aruani-grid',
       trackName: 'Aruani Grid',
-      source: 'sim',
+      source: 'phone_gps',
       createdAtIso: '2026-12-02T07:45:00.000Z',
       bestLapMs: 69193.39038085938,
       theoreticalBestMs: 68412.82,

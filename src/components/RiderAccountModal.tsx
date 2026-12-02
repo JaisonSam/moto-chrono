@@ -16,6 +16,7 @@ import type { CloudMode, LocalDatabaseStats, RiderProfile } from '../types/telem
 interface RiderAccountModalProps {
   open: boolean;
   onClose: () => void;
+  deviceConnected?: boolean;
   riderProfile: RiderProfile;
   cloudMode: CloudMode;
   cloudSyncBusy: boolean;
@@ -41,6 +42,7 @@ interface RiderAccountModalProps {
 export function RiderAccountModal({
   open,
   onClose,
+  deviceConnected = true,
   riderProfile,
   cloudMode,
   cloudSyncBusy,
@@ -195,7 +197,7 @@ export function RiderAccountModal({
                 </div>
                 <button
                   type="button"
-                  disabled={cloudSyncBusy || dbStats.pendingSyncCount === 0}
+                  disabled={!deviceConnected || cloudSyncBusy || dbStats.pendingSyncCount === 0}
                   onClick={() => void onSyncPendingSessions()}
                   className="flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-red-500 disabled:opacity-40"
                 >
@@ -206,8 +208,16 @@ export function RiderAccountModal({
             </div>
           </div>
 
+          {!deviceConnected ? (
+            <div className="rounded-xl border border-red-500/40 bg-red-600/10 p-3.5 text-xs text-neutral-200">
+              <strong className="text-red-400">Device Required:</strong> Connect a Mobile GPS or
+              External ESP32 Module from the Telemetry Source menu before signing in or syncing
+              sessions to Supabase. Simulation sessions are never stored.
+            </div>
+          ) : null}
+
           {/* 2. Supabase Account Sign In / Create Account OR Signed-In Status */}
-          {cloudMode === 'supabase' ? (
+          {deviceConnected && cloudMode === 'supabase' ? (
             isSignedInCloud ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-700 bg-black/75 p-3.5">
                 <div>

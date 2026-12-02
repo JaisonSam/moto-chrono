@@ -56,14 +56,11 @@ export function findUserBestEntryForTrack(params: {
     liveTheoreticalBestMs,
     liveSource,
     profile,
-    verifiedOnly = false,
   } = params;
 
   let bestCandidate: LeaderboardEntry | null = null;
 
-  const isEligibleSource = (src: SensorSource) => !verifiedOnly || src !== 'sim';
-
-  if (isEligibleSource(liveSource)) {
+  if (liveSource !== 'sim') {
     const liveBest = pickBestValidLap(liveLaps);
     if (liveBest) {
       bestCandidate = {
@@ -82,7 +79,7 @@ export function findUserBestEntryForTrack(params: {
         maxLeanDeg: Math.max(liveBest.maxLeanLeftDeg, liveBest.maxLeanRightDeg),
         maxBrakeG: liveBest.maxBrakeG,
         source: liveSource,
-        isVerifiedGps: liveSource !== 'sim',
+        isVerifiedGps: true,
         achievedAtIso: new Date().toISOString(),
         isCurrentUser: true,
         referenceSamples: liveBest.samples,
@@ -91,7 +88,7 @@ export function findUserBestEntryForTrack(params: {
   }
 
   for (const sess of savedSessions) {
-    if (sess.trackId !== trackId || !isEligibleSource(sess.source)) continue;
+    if (sess.trackId !== trackId || sess.source === 'sim') continue;
     const sessBestLap = pickBestValidLap(sess.laps ?? []);
     const candidateMs = sessBestLap?.lapTimeMs ?? sess.bestLapMs;
     if (candidateMs === null || candidateMs <= 0) continue;
@@ -115,7 +112,7 @@ export function findUserBestEntryForTrack(params: {
           : sess.maxLeanDeg,
         maxBrakeG: sessBestLap?.maxBrakeG,
         source: sess.source,
-        isVerifiedGps: sess.source !== 'sim',
+        isVerifiedGps: true,
         achievedAtIso: sess.createdAtIso,
         isCurrentUser: true,
         referenceSamples: sessBestLap?.samples,

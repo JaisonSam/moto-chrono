@@ -17,6 +17,12 @@ describe('UI rendering & export smoke checks', () => {
     expect(html).toContain('Aruani Grid');
     expect(html).toContain('Satellite');
     expect(html).toContain('START SESSION');
+    expect(html).toContain('Split');
+    expect(html).toContain('Progress');
+    expect(html).not.toContain('Online Track Standings');
+    expect(html).not.toContain('Open rider account');
+    expect(html).not.toContain('Timing Focus');
+    expect(html).not.toContain('Track Map Focus');
   });
 
   it('renders LapListDrawer, TrackSetupModal, and HardwareLinkModal when open', () => {

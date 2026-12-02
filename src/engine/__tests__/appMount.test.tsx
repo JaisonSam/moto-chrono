@@ -38,11 +38,19 @@ afterEach(() => {
 });
 
 describe('Full App DOM mount & interactive smoke checks', () => {
-  it('mounts App, switches to Progress, loads 4-lap demo session, and opens modals without errors', () => {
+  it('keeps only Split and Progress in simulation mode, then unlocks Rivals and Login once a device is connected', () => {
     render(<App />);
 
     expect(screen.getByText('MotoChrono')).toBeTruthy();
     expect(screen.getByText('START SESSION')).toBeTruthy();
+
+    // Simulation mode top tabs: Split & Progress only; no Dash, Map, Rivals, or Login button
+    expect(screen.getByText('Split')).toBeTruthy();
+    expect(screen.getByText('Progress')).toBeTruthy();
+    expect(screen.queryByText('Dash')).toBeNull();
+    expect(screen.queryByText('Map')).toBeNull();
+    expect(screen.queryByTitle(/Online Track Standings/i)).toBeNull();
+    expect(screen.queryByLabelText('Open rider account and database')).toBeNull();
 
     // Open interactive map Gate Editor and verify separate Start & Finish controls
     fireEvent.click(screen.getByText('Edit Gates'));
@@ -57,26 +65,85 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.getByText(/Corner-by-Corner Breakdown/i)).toBeTruthy();
     expect(screen.getByText(/Distance-Aligned Lap Comparison/i)).toBeTruthy();
 
-    // Open Laps drawer
+    // Stopping a simulation run does NOT store a session locally
+    fireEvent.click(screen.getByText('STOP SIM'));
     fireEvent.click(screen.getByText('LAPS'));
     expect(screen.getByText(/Session Laps —/i)).toBeTruthy();
+    expect(screen.queryByText(/Saved Local Sessions/i)).toBeNull();
     fireEvent.click(screen.getByLabelText('Close laps drawer'));
 
-    // Open Hardware modal
+    // Connect mobile device (Phone GPS) from Hardware modal -> unlocks Rivals & Account/Login
     fireEvent.click(screen.getByTitle(/Switch sensor source/i));
     expect(screen.getByText(/Telemetry Source & Logger Hardware/i)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Close hardware modal'));
+    fireEvent.click(screen.getByText(/Live Phone \/ Browser GPS/i));
+
+    expect(screen.getByTitle(/Online Track Standings/i)).toBeTruthy();
+    expect(screen.getByLabelText('Open rider account and database')).toBeTruthy();
 
     // Switch to Rivals / Online Leaderboard comparison tab
     fireEvent.click(screen.getByTitle(/Online Track Standings/i));
     expect(screen.getByText(/Rider Standings & Best Timing Comparison/i)).toBeTruthy();
     expect(screen.getByText(/Head-to-Head Timing Comparison/i)).toBeTruthy();
 
-    // Open Rider Account & Database modal
+    // Open Rider Account & Database modal while device connected
     fireEvent.click(screen.getByLabelText('Open rider account and database'));
     expect(screen.getByText(/Rider Account & Database/i)).toBeTruthy();
     expect(screen.getByText(/Local Storage Engine/i)).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Close rider account modal'));
+
+    // External module connection also keeps Rivals & Login unlocked; switching back to Sim hides both
+    fireEvent.click(screen.getByTitle(/Switch sensor source/i));
+    fireEvent.click(screen.getByText('Connect Module'));
+    expect(screen.getByTitle(/Online Track Standings/i)).toBeTruthy();
+    expect(screen.getByLabelText('Open rider account and database')).toBeTruthy();
+
+    fireEvent.click(screen.getByTitle(/Switch sensor source/i));
+    fireEvent.click(screen.getByText(/Simulated Bike Telemetry/i));
+    expect(screen.queryByTitle(/Online Track Standings/i)).toBeNull();
+    expect(screen.queryByLabelText('Open rider account and database')).toBeNull();
+  });
+
+  it('hides cloud auth and disables sync in RiderAccountModal when no device is connected', () => {
+    render(
+      <RiderAccountModal
+        open
+        onClose={() => {}}
+        deviceConnected={false}
+        riderProfile={{
+          id: 'local_rider',
+          handle: 'rider_local',
+          displayName: 'Local Rider',
+          bikeName: 'MiniGP / Street',
+          bikeClass: 'Street',
+          homeCity: 'Bengaluru',
+          isLocalDraft: true,
+        }}
+        cloudMode="supabase"
+        cloudSyncBusy={false}
+        cloudMessage={null}
+        dbStats={{
+          engine: 'IndexedDB',
+          dbName: 'moto_chrono_db',
+          sessionCount: 0,
+          lapCount: 0,
+          customTrackCount: 0,
+          gateOverrideCount: 0,
+          pendingSyncCount: 0,
+          syncedCount: 0,
+        }}
+        onSaveProfile={() => {}}
+        onSignUp={async () => false}
+        onSignIn={async () => false}
+        onSignOut={async () => {}}
+        onSyncPendingSessions={async () => {}}
+        onSaveSupabaseConfig={async () => false}
+        onDisconnectSupabaseConfig={async () => {}}
+      />,
+    );
+
+    expect(screen.getByText(/Device Required:/i)).toBeTruthy();
+    expect(screen.queryByText(/Sign In to Sync & Compare/i)).toBeNull();
+    expect((screen.getByRole('button', { name: /Sync Now/i }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows Log Out button in RiderAccountModal profile section when signed in and triggers sign out', () => {

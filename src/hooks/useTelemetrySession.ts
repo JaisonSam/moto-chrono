@@ -46,19 +46,20 @@ import {
   persistCustomTrack,
 } from '../engine/trackDiscovery';
 import { BUILTIN_TRACKS, cloneTrackWithGateWidth } from '../engine/tracks';
-import type {
-  CloudMode,
-  HardwareTelemetrySpec,
-  LeaderboardEntry,
-  LiveTimingSnapshot,
-  RecordingState,
-  ReferenceMode,
-  RiderProfile,
-  SavedSessionSummary,
-  SensorSource,
-  TelemetrySample,
-  TimingGate,
-  TrackDefinition,
+import {
+  isDeviceConnectedSource,
+  type CloudMode,
+  type HardwareTelemetrySpec,
+  type LeaderboardEntry,
+  type LiveTimingSnapshot,
+  type RecordingState,
+  type ReferenceMode,
+  type RiderProfile,
+  type SavedSessionSummary,
+  type SensorSource,
+  type TelemetrySample,
+  type TimingGate,
+  type TrackDefinition,
 } from '../types/telemetry';
 
 const GATE_OVERRIDES_KEY = 'moto_chrono_gate_overrides_v1';
@@ -157,6 +158,7 @@ export function useTelemetrySession() {
     applyGateOverrideIfPresent(cloneTrackWithGateWidth(BUILTIN_TRACKS[0], 22)),
   );
   const [source, setSource] = useState<SensorSource>('sim');
+  const isDeviceConnected = isDeviceConnectedSource(source);
   const [recordingState, setRecordingState] = useState<RecordingState>('idle');
   const [playbackRate, setPlaybackRate] = useState<1 | 2 | 4>(1);
   const [gpsStatusMessage, setGpsStatusMessage] = useState<string | null>(null);
@@ -283,13 +285,13 @@ export function useTelemetrySession() {
       }
       if (persistOverride) {
         saveGateOverride(nextTrack);
-        if (cloudMode === 'supabase' && !riderProfile.isLocalDraft) {
+        if (isDeviceConnected && cloudMode === 'supabase' && !riderProfile.isLocalDraft) {
           void syncTrackGatesToCloud(riderProfile.id, nextTrack);
         }
       }
       setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
     },
-    [recordingState, cloudMode, riderProfile.id, riderProfile.isLocalDraft],
+    [recordingState, isDeviceConnected, cloudMode, riderProfile.id, riderProfile.isLocalDraft],
   );
 
   const updateGateWidth = useCallback(
@@ -392,6 +394,9 @@ export function useTelemetrySession() {
 
   const persistSessionRecord = useCallback(
     (summary: SavedSessionSummary, trackSnapshot?: TrackDefinition) => {
+      // Simulation runs are intentionally kept in-memory only and never saved locally or uploaded.
+      if (summary.source === 'sim') return;
+
       setSavedSessions((prev) => {
         const next = [summary, ...prev];
         saveShadowSessions(next);
@@ -423,7 +428,7 @@ export function useTelemetrySession() {
 
   const stopRecording = useCallback(() => {
     const finalSnap = engineRef.current.getSnapshot(simClockMsRef.current);
-    if (finalSnap.laps.length > 0) {
+    if (isDeviceConnected && finalSnap.laps.length > 0) {
       const trackCount = savedSessions.filter((s) => s.trackId === selectedTrack.id).length;
       const summary: SavedSessionSummary = {
         id: `sess_${Date.now()}`,
@@ -454,6 +459,7 @@ export function useTelemetrySession() {
     }
     setRecordingState('idle');
   }, [
+    isDeviceConnected,
     savedSessions,
     selectedTrack,
     source,
@@ -557,7 +563,12 @@ export function useTelemetrySession() {
     (nextSource: SensorSource) => {
       setSource(nextSource);
       setRecordingState('idle');
-      setGpsStatusMessage(null);
+      setCloudMessage(null);
+      setGpsStatusMessage(
+        nextSource === 'esp32_import'
+          ? 'External module connected — import GPX/JSON or trigger manual lap splits.'
+          : null,
+      );
       engineRef.current.reset();
       setTrail([]);
       setGHistory([]);
@@ -802,30 +813,38 @@ export function useTelemetrySession() {
     setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
   }, [trackPbLap]);
 
-  // Hydrate offline IndexedDB + Supabase authenticated user & auth state changes on mount
+  // Hydrate offline IndexedDB state on mount (excludes any simulation sessions)
   useEffect(() => {
     let active = true;
-    let cloudSessionResolved = false;
 
     void hydrateDatabaseState().then((res) => {
       if (!active) return;
       setDbEngine(res.engine);
-      if (res.sessions.length > 0) {
-        setSavedSessions(res.sessions);
-      }
+      setSavedSessions(res.sessions);
       if (res.customTracks.length > 0) {
         setCustomTracks(res.customTracks);
       }
-      if (res.riderProfile && !cloudSessionResolved) {
+      if (res.riderProfile && !isDeviceConnected) {
         setRiderProfile(res.riderProfile);
       }
     });
 
+    return () => {
+      active = false;
+    };
+    // Run once on mount for offline storage hydration; cloud auth is managed in device-connected effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Connect Supabase Auth & user profile sync only when a real device is connected
+  useEffect(() => {
+    if (!isDeviceConnected) return;
+
+    let active = true;
     const client = getSupabaseClient();
     if (getCloudMode() === 'supabase' && client) {
       void fetchCurrentCloudUser().then((cloudProf) => {
         if (!active) return;
-        cloudSessionResolved = Boolean(cloudProf);
         if (cloudProf) {
           setRiderProfile(cloudProf);
           saveRiderProfileSync(cloudProf);
@@ -843,7 +862,6 @@ export function useTelemetrySession() {
       } = client.auth.onAuthStateChange((event) => {
         if (!active) return;
         if (event === 'SIGNED_OUT') {
-          cloudSessionResolved = false;
           setRiderProfile((prev) => {
             const fallback: RiderProfile = {
               ...prev,
@@ -861,7 +879,6 @@ export function useTelemetrySession() {
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
           void fetchCurrentCloudUser().then((cloudProf) => {
             if (!active || !cloudProf) return;
-            cloudSessionResolved = true;
             setRiderProfile(cloudProf);
             saveRiderProfileSync(cloudProf);
           });
@@ -877,11 +894,11 @@ export function useTelemetrySession() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isDeviceConnected]);
 
   const refreshTrackLeaderboard = useCallback(
     async (verifiedOnly = false) => {
-      if (cloudMode !== 'supabase') {
+      if (!isDeviceConnected || cloudMode !== 'supabase') {
         setCloudLeaderboardEntries([]);
         return;
       }
@@ -901,7 +918,7 @@ export function useTelemetrySession() {
         setLeaderboardLoading(false);
       }
     },
-    [cloudMode, selectedTrack.id, riderProfile.id],
+    [isDeviceConnected, cloudMode, selectedTrack.id, riderProfile.id],
   );
 
   useEffect(() => {
@@ -914,7 +931,7 @@ export function useTelemetrySession() {
       setRiderProfile(next);
       saveRiderProfileSync(next);
 
-      if (cloudMode === 'supabase' && !next.isLocalDraft) {
+      if (isDeviceConnected && cloudMode === 'supabase' && !next.isLocalDraft) {
         setCloudSyncBusy(true);
         const res = await upsertCloudRiderProfile(next);
         setCloudSyncBusy(false);
@@ -925,7 +942,7 @@ export function useTelemetrySession() {
         setCloudMessage('Rider profile saved to local database.');
       }
     },
-    [riderProfile, cloudMode],
+    [riderProfile, isDeviceConnected, cloudMode],
   );
 
   const signUpRider = useCallback(
@@ -938,6 +955,10 @@ export function useTelemetrySession() {
       bikeClass: string;
       homeCity: string;
     }) => {
+      if (!isDeviceConnected) {
+        setCloudMessage('Connect a mobile device or external module before creating a cloud account.');
+        return false;
+      }
       setCloudSyncBusy(true);
       const res = await signUpWithSupabase(params);
       setCloudSyncBusy(false);
@@ -948,20 +969,27 @@ export function useTelemetrySession() {
       setCloudMessage(res.message);
       return Boolean(res.profile);
     },
-    [],
+    [isDeviceConnected],
   );
 
-  const signInRider = useCallback(async (email: string, password: string) => {
-    setCloudSyncBusy(true);
-    const res = await signInWithSupabase({ email, password });
-    setCloudSyncBusy(false);
-    if (res.profile) {
-      setRiderProfile(res.profile);
-      saveRiderProfileSync(res.profile);
-    }
-    setCloudMessage(res.message);
-    return Boolean(res.profile);
-  }, []);
+  const signInRider = useCallback(
+    async (email: string, password: string) => {
+      if (!isDeviceConnected) {
+        setCloudMessage('Connect a mobile device or external module before signing in.');
+        return false;
+      }
+      setCloudSyncBusy(true);
+      const res = await signInWithSupabase({ email, password });
+      setCloudSyncBusy(false);
+      if (res.profile) {
+        setRiderProfile(res.profile);
+        saveRiderProfileSync(res.profile);
+      }
+      setCloudMessage(res.message);
+      return Boolean(res.profile);
+    },
+    [isDeviceConnected],
+  );
 
   const signOutRider = useCallback(async () => {
     setCloudSyncBusy(true);
@@ -981,6 +1009,10 @@ export function useTelemetrySession() {
   }, [riderProfile]);
 
   const syncPendingSessionsToCloud = useCallback(async () => {
+    if (!isDeviceConnected) {
+      setCloudMessage('Connect a mobile device or external module to sync recorded sessions.');
+      return;
+    }
     if (cloudMode !== 'supabase') {
       setCloudMessage('Connect Supabase credentials first to upload saved sessions.');
       return;
@@ -989,14 +1021,14 @@ export function useTelemetrySession() {
       setCloudMessage('Sign in to a rider account before syncing sessions to the cloud.');
       return;
     }
-    const pending = savedSessions.filter((s) => s.syncStatus !== 'synced');
+    const pending = savedSessions.filter((s) => s.source !== 'sim' && s.syncStatus !== 'synced');
     if (pending.length === 0) {
       setCloudMessage('All saved sessions are already synced.');
       return;
     }
 
     setCloudSyncBusy(true);
-    let syncedIds = new Set<string>();
+    const syncedIds = new Set<string>();
     let lastError: string | undefined;
 
     for (const sess of pending) {
@@ -1035,7 +1067,7 @@ export function useTelemetrySession() {
         ? `Synced ${syncedIds.size}/${pending.length}. Last error: ${lastError}`
         : `Uploaded ${syncedIds.size} session${syncedIds.size === 1 ? '' : 's'} to Supabase.`,
     );
-  }, [cloudMode, riderProfile.id, riderProfile.isLocalDraft, savedSessions, customTracks, refreshTrackLeaderboard]);
+  }, [isDeviceConnected, cloudMode, riderProfile.id, riderProfile.isLocalDraft, savedSessions, customTracks, refreshTrackLeaderboard]);
 
   const saveSupabaseConnection = useCallback(
     async (url: string, anonKey: string) => {
@@ -1082,6 +1114,7 @@ export function useTelemetrySession() {
     selectedTrack,
     gateWidthMeters,
     source,
+    isDeviceConnected,
     recordingState,
     playbackRate,
     setPlaybackRate,

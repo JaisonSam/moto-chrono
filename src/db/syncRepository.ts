@@ -294,6 +294,9 @@ export async function syncSessionToCloud(params: {
   track?: TrackDefinition;
 }): Promise<{ ok: boolean; error?: string }> {
   const { session, userId, track } = params;
+  if (session.source === 'sim') {
+    return { ok: false, error: 'Simulation sessions are not stored or uploaded.' };
+  }
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: 'Supabase not configured' };
 

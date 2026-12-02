@@ -26,6 +26,18 @@ export function App() {
   const [hwModalOpen, setHwModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
+  const effectiveLayout: DashLayout =
+    !session.isDeviceConnected && layout === 'leaderboard' ? 'split' : layout;
+  const effectiveAccountOpen = session.isDeviceConnected && accountModalOpen;
+
+  const handleSelectSource = (nextSource: typeof session.source) => {
+    if (nextSource === 'sim') {
+      setAccountModalOpen(false);
+      if (layout === 'leaderboard') setLayout('split');
+    }
+    session.switchSource(nextSource);
+  };
+
   const liveOverlayRefLap = useMemo(() => {
     if (session.snapshot.referenceLapNumber !== null) {
       return (
@@ -61,9 +73,10 @@ export function App() {
       <TopTelemetryBar
         track={session.selectedTrack}
         source={session.source}
+        deviceConnected={session.isDeviceConnected}
         recordingState={session.recordingState}
         sample={session.currentSample}
-        layout={layout}
+        layout={effectiveLayout}
         onChangeLayout={setLayout}
         lapCount={session.snapshot.laps.length}
         wakeLockActive={wakeLock.isActive}
@@ -78,7 +91,7 @@ export function App() {
         onOpenAccountModal={() => setAccountModalOpen(true)}
       />
 
-      {layout !== 'progression' && layout !== 'leaderboard' ? (
+      {effectiveLayout === 'split' ? (
         <PredictiveDeltaBar
           deltaMs={session.snapshot.deltaMs}
           predictedLapMs={session.snapshot.predictedLapMs}
@@ -94,12 +107,12 @@ export function App() {
 
       <main
         className={`grid flex-1 gap-2.5 ${
-          layout === 'split'
+          effectiveLayout === 'split'
             ? 'grid-cols-1 lg:grid-cols-12'
             : 'grid-cols-1'
         }`}
       >
-        {layout === 'leaderboard' ? (
+        {effectiveLayout === 'leaderboard' ? (
           <TrackLeaderboardView
             track={session.selectedTrack}
             cloudMode={session.cloudMode}
@@ -112,13 +125,14 @@ export function App() {
             loading={session.leaderboardLoading}
             onRefresh={(verifiedOnly) => void session.refreshTrackLeaderboard(verifiedOnly)}
             onOpenAccountModal={() => setAccountModalOpen(true)}
-            onLoadDemoSession={session.generateSampleSession}
+            onSwitchToSplit={() => setLayout('split')}
           />
-        ) : layout === 'progression' ? (
+        ) : effectiveLayout === 'progression' ? (
           <ProgressionDashboard
             track={session.selectedTrack}
             snapshot={session.snapshot}
             savedSessions={session.savedSessions}
+            deviceConnected={session.isDeviceConnected}
             onLoadSampleSession={session.generateSampleSession}
             onSwitchToDash={() => setLayout('split')}
             onToggleLapValid={session.toggleLapValid}
@@ -126,48 +140,36 @@ export function App() {
           />
         ) : (
           <>
-            {layout !== 'map' ? (
-              <div
-                className={`flex flex-col gap-2.5 ${
-                  layout === 'split' ? 'lg:col-span-7' : ''
-                }`}
-              >
-                <LapTimerHero
-                  snapshot={session.snapshot}
-                  track={session.selectedTrack}
-                  onOpenProgression={() => setLayout('progression')}
-                />
-                <MotoGauges
-                  sample={session.currentSample}
-                  maxSpeedKmh={session.snapshot.currentLapMaxSpeedKmh}
-                  maxLeanLeftDeg={session.snapshot.currentLapMaxLeanLeftDeg}
-                  maxLeanRightDeg={session.snapshot.currentLapMaxLeanRightDeg}
-                  gHistory={session.gHistory}
-                />
-              </div>
-            ) : null}
+            <div className="flex flex-col gap-2.5 lg:col-span-7">
+              <LapTimerHero
+                snapshot={session.snapshot}
+                track={session.selectedTrack}
+                onOpenProgression={() => setLayout('progression')}
+              />
+              <MotoGauges
+                sample={session.currentSample}
+                maxSpeedKmh={session.snapshot.currentLapMaxSpeedKmh}
+                maxLeanLeftDeg={session.snapshot.currentLapMaxLeanLeftDeg}
+                maxLeanRightDeg={session.snapshot.currentLapMaxLeanRightDeg}
+                gHistory={session.gHistory}
+              />
+            </div>
 
-            {layout !== 'timing' ? (
-              <div
-                className={`flex flex-col ${
-                  layout === 'split' ? 'lg:col-span-5' : 'min-h-[380px]'
-                }`}
-              >
-                <TrackMapCanvas
-                  track={session.selectedTrack}
-                  sample={session.currentSample}
-                  ghost={session.snapshot.ghostPosition}
-                  trail={session.trail}
-                  overlayRefLap={liveOverlayRefLap}
-                  corners={liveMapCorners}
-                  onDropStartFinish={session.dropStartFinishHere}
-                  onPlaceGate={session.placeGateAt}
-                  onRotateGate={session.rotateGate}
-                  onDeleteGate={session.deleteGate}
-                  onResetGates={session.resetGatesToDefault}
-                />
-              </div>
-            ) : null}
+            <div className="flex flex-col lg:col-span-5">
+              <TrackMapCanvas
+                track={session.selectedTrack}
+                sample={session.currentSample}
+                ghost={session.snapshot.ghostPosition}
+                trail={session.trail}
+                overlayRefLap={liveOverlayRefLap}
+                corners={liveMapCorners}
+                onDropStartFinish={session.dropStartFinishHere}
+                onPlaceGate={session.placeGateAt}
+                onRotateGate={session.rotateGate}
+                onDeleteGate={session.deleteGate}
+                onResetGates={session.resetGatesToDefault}
+              />
+            </div>
           </>
         )}
       </main>
@@ -175,6 +177,7 @@ export function App() {
       <DashControls
         recordingState={session.recordingState}
         source={session.source}
+        deviceConnected={session.isDeviceConnected}
         playbackRate={session.playbackRate}
         gpsStatusMessage={session.gpsStatusMessage}
         onStart={session.startRecording}
@@ -215,14 +218,15 @@ export function App() {
         source={session.source}
         hardwareSpec={session.hardwareSpec}
         motionEnabled={session.motionEnabled}
-        onSelectSource={session.switchSource}
+        onSelectSource={handleSelectSource}
         onEnablePhoneMotion={() => void session.enablePhoneMotionSensors()}
         onImportSamples={session.loadImportedSamples}
       />
 
       <RiderAccountModal
-        open={accountModalOpen}
+        open={effectiveAccountOpen}
         onClose={() => setAccountModalOpen(false)}
+        deviceConnected={session.isDeviceConnected}
         riderProfile={session.riderProfile}
         cloudMode={session.cloudMode}
         cloudSyncBusy={session.cloudSyncBusy}

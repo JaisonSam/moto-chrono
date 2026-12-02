@@ -1,9 +1,14 @@
 import { Flag, Pause, Play, RotateCcw, Square } from 'lucide-react';
-import type { RecordingState, SensorSource } from '../types/telemetry';
+import {
+  isDeviceConnectedSource,
+  type RecordingState,
+  type SensorSource,
+} from '../types/telemetry';
 
 interface DashControlsProps {
   recordingState: RecordingState;
   source: SensorSource;
+  deviceConnected?: boolean;
   playbackRate: 1 | 2 | 4;
   gpsStatusMessage: string | null;
   onStart: () => void;
@@ -17,6 +22,7 @@ interface DashControlsProps {
 export function DashControls({
   recordingState,
   source,
+  deviceConnected,
   playbackRate,
   gpsStatusMessage,
   onStart,
@@ -26,6 +32,8 @@ export function DashControls({
   onManualLap,
   onChangePlaybackRate,
 }: DashControlsProps) {
+  const isConnected = deviceConnected ?? isDeviceConnectedSource(source);
+
   return (
     <footer className="telemetry-panel safe-pb rounded-xl px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -68,7 +76,7 @@ export function DashControls({
                 className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-red-500/60 bg-red-600/20 px-4 text-sm font-bold text-red-300 transition hover:bg-red-600/30 sm:flex-none"
               >
                 <Square className="h-4 w-4 fill-current" />
-                <span>STOP & SAVE</span>
+                <span>{isConnected ? 'STOP & SAVE' : 'STOP SIM'}</span>
               </button>
             </>
           )}
@@ -95,9 +103,15 @@ export function DashControls({
           </button>
         </div>
 
-        {/* Right Side: Sim Playback Rate OR GPS Status */}
-        <div className="flex items-center gap-2">
-          {gpsStatusMessage && source === 'phone_gps' ? (
+        {/* Right Side: Sim Playback Rate OR Device Status */}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isConnected ? (
+            <span className="hidden rounded-lg border border-neutral-800 bg-black px-2.5 py-1.5 text-[11px] text-neutral-400 md:inline">
+              Simulation only • Not saved
+            </span>
+          ) : null}
+
+          {gpsStatusMessage && isConnected ? (
             <span className="rounded-lg border border-neutral-800 bg-black px-2.5 py-1.5 text-xs text-neutral-300">
               {gpsStatusMessage}
             </span>

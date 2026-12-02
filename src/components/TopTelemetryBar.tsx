@@ -2,28 +2,28 @@ import {
   Cpu,
   Flag,
   LayoutGrid,
-  Map as MapIcon,
   Radio,
   Satellite,
   Smartphone,
   Sun,
-  Timer,
   TrendingUp,
   User,
   Users,
 } from 'lucide-react';
-import type {
-  CloudMode,
-  DashLayout,
-  RecordingState,
-  SensorSource,
-  TelemetrySample,
-  TrackDefinition,
+import {
+  isDeviceConnectedSource,
+  type CloudMode,
+  type DashLayout,
+  type RecordingState,
+  type SensorSource,
+  type TelemetrySample,
+  type TrackDefinition,
 } from '../types/telemetry';
 
 interface TopTelemetryBarProps {
   track: TrackDefinition;
   source: SensorSource;
+  deviceConnected?: boolean;
   recordingState: RecordingState;
   sample: TelemetrySample | null;
   layout: DashLayout;
@@ -44,6 +44,7 @@ interface TopTelemetryBarProps {
 export function TopTelemetryBar({
   track,
   source,
+  deviceConnected,
   recordingState,
   sample,
   layout,
@@ -60,12 +61,14 @@ export function TopTelemetryBar({
   onOpenLapsDrawer,
   onOpenAccountModal,
 }: TopTelemetryBarProps) {
+  const isConnected = deviceConnected ?? isDeviceConnectedSource(source);
+
   const sourceLabel =
     source === 'sim'
       ? 'SIM • MAX-M10S'
       : source === 'phone_gps'
         ? 'PHONE GPS'
-        : 'ESP32 LOG';
+        : 'ESP32 MODULE';
 
   const hzText = sample ? `${sample.gnssHz.toFixed(sample.gnssHz >= 5 ? 0 : 1)} Hz` : '-- Hz';
   const satText = sample ? `${sample.satellites} SAT` : '-- SAT';
@@ -161,7 +164,7 @@ export function TopTelemetryBar({
             <button
               type="button"
               onClick={() => onChangeLayout('split')}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+              className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 layout === 'split'
                   ? 'bg-neutral-800 text-white shadow-sm'
                   : 'text-neutral-400 hover:text-white'
@@ -169,38 +172,12 @@ export function TopTelemetryBar({
               title="Split Dash + Track Map"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Split</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLayout('timing')}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
-                layout === 'timing'
-                  ? 'bg-neutral-800 text-white shadow-sm'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Timing Focus"
-            >
-              <Timer className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Dash</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeLayout('map')}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
-                layout === 'map'
-                  ? 'bg-neutral-800 text-white shadow-sm'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Track Map Focus"
-            >
-              <MapIcon className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Map</span>
+              <span>Split</span>
             </button>
             <button
               type="button"
               onClick={() => onChangeLayout('progression')}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+              className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                 layout === 'progression'
                   ? 'bg-red-600/25 text-red-400 ring-1 ring-red-500/50'
                   : 'text-neutral-400 hover:text-white'
@@ -208,21 +185,23 @@ export function TopTelemetryBar({
               title="Rider Progression Quickview Dashboard"
             >
               <TrendingUp className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Progress</span>
+              <span>Progress</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onChangeLayout('leaderboard')}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
-                layout === 'leaderboard'
-                  ? 'bg-red-600/25 text-red-400 ring-1 ring-red-500/50'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-              title="Online Track Standings & Best Timing Comparison"
-            >
-              <Users className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Rivals</span>
-            </button>
+            {isConnected ? (
+              <button
+                type="button"
+                onClick={() => onChangeLayout('leaderboard')}
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                  layout === 'leaderboard'
+                    ? 'bg-red-600/25 text-red-400 ring-1 ring-red-500/50'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+                title="Online Track Standings & Best Timing Comparison"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>Rivals</span>
+              </button>
+            ) : null}
           </div>
 
           {/* Wake Lock Toggle */}
@@ -242,25 +221,29 @@ export function TopTelemetryBar({
             </button>
           ) : null}
 
-          {/* Rider Account & DB Button */}
-          <button
-            type="button"
-            onClick={onOpenAccountModal}
-            className={`flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold text-white transition ${
-              isSignedIn
-                ? 'border-red-500/50 bg-red-600/15 hover:bg-red-600/25'
-                : 'border-neutral-700 bg-neutral-900 hover:border-red-500/50'
-            }`}
-            title="Rider Account, IndexedDB & Supabase Cloud Sync"
-            aria-label="Open rider account and database"
-          >
-            <User
-              className={`h-3.5 w-3.5 ${
-                isSignedIn || cloudMode === 'supabase' ? 'text-red-500' : 'text-neutral-300'
+          {/* Rider Account & DB Login Button (only unlocked when Mobile GPS or External Module is connected) */}
+          {isConnected ? (
+            <button
+              type="button"
+              onClick={onOpenAccountModal}
+              className={`flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold text-white transition ${
+                isSignedIn
+                  ? 'border-red-500/50 bg-red-600/15 hover:bg-red-600/25'
+                  : 'border-neutral-700 bg-neutral-900 hover:border-red-500/50'
               }`}
-            />
-            <span className="hidden lg:inline truncate max-w-[90px]">@{riderHandle}</span>
-          </button>
+              title="Rider Account, Login & Supabase Cloud Sync"
+              aria-label="Open rider account and database"
+            >
+              <User
+                className={`h-3.5 w-3.5 ${
+                  isSignedIn || cloudMode === 'supabase' ? 'text-red-500' : 'text-neutral-300'
+                }`}
+              />
+              <span className="truncate max-w-[100px]">
+                {isSignedIn ? `@${riderHandle}` : 'Login / Sync'}
+              </span>
+            </button>
+          ) : null}
 
           {/* Laps Button */}
           <button

@@ -188,8 +188,8 @@ export function HardwareLinkModal({
                   Simulated Bike Telemetry (10 Hz MAX-M10S + IMU)
                 </div>
                 <p className="mt-0.5 text-xs text-neutral-400">
-                  Physics-driven ~75 km/h motorcycle track sim with realistic lean angles, braking G,
-                  sector splits, and lap-to-lap pace variance.
+                  Physics-driven ~75 km/h motorcycle track sim for testing gates and lines.
+                  Simulation runs stay in-memory and are never saved or uploaded to Supabase.
                 </p>
               </div>
             </button>
@@ -215,8 +215,8 @@ export function HardwareLinkModal({
                     Live Phone / Browser GPS + Motion Sensors
                   </div>
                   <p className="mt-0.5 text-xs text-neutral-400">
-                    Uses browser Geolocation (`watchPosition`) for real riding on-bike, plus optional
-                    phone accelerometer/gyro for lean angle.
+                    Connect mobile GNSS for real track timing. Unlocks Rider Login, session
+                    saving, Supabase upload, and the Rivals leaderboard.
                   </p>
                 </div>
               </button>
@@ -235,26 +235,45 @@ export function HardwareLinkModal({
               </div>
             </div>
 
-            <div className="rounded-xl border border-neutral-800 bg-black/60 p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
+            <div
+              className={`rounded-xl border p-3.5 transition ${
+                source === 'esp32_import'
+                  ? 'border-red-500/60 bg-red-600/10'
+                  : 'border-neutral-800 bg-black/60'
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <Upload className="mt-0.5 h-5 w-5 shrink-0 text-neutral-300" />
                   <div>
                     <div className="text-sm font-bold text-white">
-                      Replay Exported Session (GPX / JSON)
+                      External Module (ESP32 Logger / GPX / JSON)
                     </div>
                     <p className="mt-0.5 text-xs text-neutral-400">
-                      Load a previously exported `.gpx` or `.json` telemetry log onto the live dash.
+                      Connect the external ESP32 module or load its `.gpx` / `.json` log to unlock
+                      Rider Login, session saving, Supabase upload, and Rivals.
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="shrink-0 rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-1.5 text-xs font-bold text-white hover:border-red-500/50"
-                >
-                  Choose File
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSource('esp32_import');
+                      onClose();
+                    }}
+                    className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-500"
+                  >
+                    {source === 'esp32_import' ? 'Module Active' : 'Connect Module'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="rounded-lg border border-neutral-600 bg-neutral-800 px-3 py-1.5 text-xs font-bold text-white hover:border-red-500/50"
+                  >
+                    Import File
+                  </button>
+                </div>
               </div>
               <input
                 ref={fileInputRef}

@@ -129,7 +129,7 @@ export function loadShadowSessions(): SavedSessionSummary[] {
     const raw = localStorage.getItem(LEGACY_SESSIONS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as SavedSessionSummary[];
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((s) => s.source !== 'sim') : [];
   } catch {
     return [];
   }
@@ -137,15 +137,18 @@ export function loadShadowSessions(): SavedSessionSummary[] {
 
 export function saveShadowSessions(sessions: SavedSessionSummary[]): void {
   try {
-    // Keep up to 15 compact session summaries in localStorage for instant first render;
-    // IndexedDB stores the full unbounded history including complete 10 Hz lap samples.
-    const compact = sessions.slice(0, 15).map((s) => ({
-      ...s,
-      laps: s.laps.slice(0, 12).map((l) => ({
-        ...l,
-        samples: l.samples.length > 180 ? l.samples.filter((_, idx) => idx % 2 === 0) : l.samples,
-      })),
-    }));
+    // Keep up to 15 compact real-device session summaries in localStorage for instant first render;
+    // Simulation runs are intentionally not persisted.
+    const compact = sessions
+      .filter((s) => s.source !== 'sim')
+      .slice(0, 15)
+      .map((s) => ({
+        ...s,
+        laps: s.laps.slice(0, 12).map((l) => ({
+          ...l,
+          samples: l.samples.length > 180 ? l.samples.filter((_, idx) => idx % 2 === 0) : l.samples,
+        })),
+      }));
     localStorage.setItem(LEGACY_SESSIONS_KEY, JSON.stringify(compact));
   } catch {
     // Ignore localStorage 5 MB quota errors; IndexedDB holds full data
@@ -203,9 +206,16 @@ export async function hydrateDatabaseState(): Promise<{
   }
 
   try {
-    let sessions = await idbGetAll<SavedSessionSummary>(db, 'sessions');
+    const rawSessions = await idbGetAll<SavedSessionSummary>(db, 'sessions');
+    let sessions = rawSessions.filter((s) => s.source !== 'sim');
     let tracks = await idbGetAll<TrackDefinition>(db, 'custom_tracks');
     let gates = await idbGetAll<GateOverrideEntry>(db, 'gate_overrides');
+
+    // Prune any legacy simulation sessions from IndexedDB/shadow storage
+    if (sessions.length !== rawSessions.length) {
+      await idbReplaceAll(db, 'sessions', sessions);
+      saveShadowSessions(sessions);
+    }
 
     // One-time import from legacy localStorage keys if IndexedDB stores are empty
     if (sessions.length === 0 && shadowSessions.length > 0) {
@@ -286,6 +296,7 @@ export async function hydrateDatabaseState(): Promise<{
 }
 
 export async function putSessionInDb(session: SavedSessionSummary): Promise<void> {
+  if (session.source === 'sim') return;
   const db = await openMotoDatabase();
   if (!db) return;
   try {
@@ -296,10 +307,11 @@ export async function putSessionInDb(session: SavedSessionSummary): Promise<void
 }
 
 export async function replaceAllSessionsInDb(sessions: SavedSessionSummary[]): Promise<void> {
+  const realSessions = sessions.filter((s) => s.source !== 'sim');
   const db = await openMotoDatabase();
   if (!db) return;
   try {
-    await idbReplaceAll(db, 'sessions', sessions);
+    await idbReplaceAll(db, 'sessions', realSessions);
   } finally {
     db.close();
   }
@@ -352,14 +364,15 @@ export function buildLocalDatabaseStats(params: {
   gateOverrideCount: number;
 }): LocalDatabaseStats {
   const { engine, sessions, customTrackCount, gateOverrideCount } = params;
-  const lapCount = sessions.reduce((acc, s) => acc + (s.lapCount || s.laps?.length || 0), 0);
-  const pendingSyncCount = sessions.filter((s) => s.syncStatus !== 'synced').length;
-  const syncedCount = sessions.filter((s) => s.syncStatus === 'synced').length;
+  const realSessions = sessions.filter((s) => s.source !== 'sim');
+  const lapCount = realSessions.reduce((acc, s) => acc + (s.lapCount || s.laps?.length || 0), 0);
+  const pendingSyncCount = realSessions.filter((s) => s.syncStatus !== 'synced').length;
+  const syncedCount = realSessions.filter((s) => s.syncStatus === 'synced').length;
 
   return {
     engine,
     dbName: MOTO_CHRONO_DB_NAME,
-    sessionCount: sessions.length,
+    sessionCount: realSessions.length,
     lapCount,
     customTrackCount,
     gateOverrideCount,

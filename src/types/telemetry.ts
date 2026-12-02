@@ -1,8 +1,12 @@
 export type SensorSource = 'sim' | 'phone_gps' | 'esp32_import';
 
+export function isDeviceConnectedSource(source: SensorSource): boolean {
+  return source !== 'sim';
+}
+
 export type RecordingState = 'idle' | 'recording' | 'paused';
 
-export type DashLayout = 'split' | 'timing' | 'map' | 'progression' | 'leaderboard';
+export type DashLayout = 'split' | 'progression' | 'leaderboard';
 
 export type MapColorMode = 'speed' | 'lean' | 'sector';
 

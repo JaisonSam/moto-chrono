@@ -40,7 +40,8 @@ interface TrackLeaderboardViewProps {
   loading: boolean;
   onRefresh: (verifiedOnly: boolean) => void;
   onOpenAccountModal: () => void;
-  onLoadDemoSession: () => void;
+  onSwitchToSplit?: () => void;
+  onLoadDemoSession?: () => void;
 }
 
 export function TrackLeaderboardView({
@@ -55,6 +56,7 @@ export function TrackLeaderboardView({
   loading,
   onRefresh,
   onOpenAccountModal,
+  onSwitchToSplit,
   onLoadDemoSession,
 }: TrackLeaderboardViewProps) {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -221,10 +223,11 @@ export function TrackLeaderboardView({
           {!localUserBest ? (
             <button
               type="button"
-              onClick={onLoadDemoSession}
+              onClick={onSwitchToSplit ?? onLoadDemoSession}
               className="flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-red-500"
             >
-              <Sparkles className="h-3 w-3" /> Record / Load Demo Lap to Compare
+              <Sparkles className="h-3 w-3" />{' '}
+              {onSwitchToSplit ? 'Go to Split Dash to Record Laps' : 'Record / Load Demo Lap to Compare'}
             </button>
           ) : null}
         </div>
