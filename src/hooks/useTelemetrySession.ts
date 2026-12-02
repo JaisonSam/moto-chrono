@@ -1,4 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  buildLocalDatabaseStats,
+  deleteGateOverrideFromDb,
+  deleteSessionFromDb,
+  hydrateDatabaseState,
+  loadRiderProfileSync,
+  loadShadowSessions,
+  putGateOverrideInDb,
+  putSessionInDb,
+  replaceAllSessionsInDb,
+  saveRiderProfileSync,
+  saveShadowSessions,
+  syncCustomTracksToDb,
+} from '../db/indexedDb';
+import {
+  clearRuntimeSupabaseConfig,
+  getCloudMode,
+  getSupabaseConfig,
+  saveRuntimeSupabaseConfig,
+} from '../db/supabaseClient';
+import {
+  fetchCurrentCloudUser,
+  fetchTrackLeaderboardFromCloud,
+  signInWithSupabase,
+  signOutFromSupabase,
+  signUpWithSupabase,
+  syncSessionToCloud,
+  syncTrackGatesToCloud,
+  upsertCloudRiderProfile,
+} from '../db/syncRepository';
 import { bearingDegBetween, haversineMeters } from '../engine/geo';
 import {
   applyGatePlacementToTrack,
@@ -16,10 +46,13 @@ import {
 } from '../engine/trackDiscovery';
 import { BUILTIN_TRACKS, cloneTrackWithGateWidth } from '../engine/tracks';
 import type {
+  CloudMode,
   HardwareTelemetrySpec,
+  LeaderboardEntry,
   LiveTimingSnapshot,
   RecordingState,
   ReferenceMode,
+  RiderProfile,
   SavedSessionSummary,
   SensorSource,
   TelemetrySample,
@@ -27,7 +60,6 @@ import type {
   TrackDefinition,
 } from '../types/telemetry';
 
-const STORAGE_KEY = 'moto_chrono_sessions_v1';
 const GATE_OVERRIDES_KEY = 'moto_chrono_gate_overrides_v1';
 
 interface GateOverrideRecord {
@@ -49,18 +81,23 @@ function loadGateOverrides(): Record<string, GateOverrideRecord> {
 }
 
 function saveGateOverride(track: TrackDefinition): void {
+  const rec: GateOverrideRecord = {
+    mode: track.mode,
+    gates: track.gates,
+    originLat: track.originLat,
+    originLon: track.originLon,
+  };
   try {
     const overrides = loadGateOverrides();
-    overrides[track.id] = {
-      mode: track.mode,
-      gates: track.gates,
-      originLat: track.originLat,
-      originLon: track.originLon,
-    };
+    overrides[track.id] = rec;
     localStorage.setItem(GATE_OVERRIDES_KEY, JSON.stringify(overrides));
   } catch {
     // Ignore quota errors
   }
+  void putGateOverrideInDb({
+    trackId: track.id,
+    ...rec,
+  });
 }
 
 function clearGateOverride(trackId: string): void {
@@ -71,6 +108,7 @@ function clearGateOverride(trackId: string): void {
   } catch {
     // Ignore quota errors
   }
+  void deleteGateOverrideFromDb(trackId);
 }
 
 function applyGateOverrideIfPresent(track: TrackDefinition): TrackDefinition {
@@ -112,25 +150,6 @@ const DEFAULT_HW_SPEC: HardwareTelemetrySpec = {
   sessionFolder: 'ride_20261130_231500',
 };
 
-function loadSavedSessions(): SavedSessionSummary[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as SavedSessionSummary[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistSavedSessions(sessions: SavedSessionSummary[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 20)));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
 export function useTelemetrySession() {
   const [gateWidthMeters, setGateWidthMeters] = useState(22);
   const [selectedTrack, setSelectedTrack] = useState<TrackDefinition>(() =>
@@ -141,8 +160,15 @@ export function useTelemetrySession() {
   const [playbackRate, setPlaybackRate] = useState<1 | 2 | 4>(1);
   const [gpsStatusMessage, setGpsStatusMessage] = useState<string | null>(null);
   const [motionEnabled, setMotionEnabled] = useState(false);
-  const [savedSessions, setSavedSessions] = useState<SavedSessionSummary[]>(loadSavedSessions);
+  const [savedSessions, setSavedSessions] = useState<SavedSessionSummary[]>(loadShadowSessions);
   const [customTracks, setCustomTracks] = useState<TrackDefinition[]>(loadSavedCustomTracks);
+  const [dbEngine, setDbEngine] = useState<'IndexedDB' | 'localStorage_fallback'>('IndexedDB');
+  const [riderProfile, setRiderProfile] = useState<RiderProfile>(loadRiderProfileSync);
+  const [cloudMode, setCloudMode] = useState<CloudMode>(getCloudMode);
+  const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [cloudMessage, setCloudMessage] = useState<string | null>(null);
+  const [cloudLeaderboardEntries, setCloudLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
 
   const simRef = useRef<MotorcycleSimulator>(new MotorcycleSimulator(selectedTrack));
   const engineRef = useRef<LapTimerEngine>(new LapTimerEngine(selectedTrack));
@@ -227,7 +253,9 @@ export function useTelemetrySession() {
   const selectDiscoveredTrack = useCallback(
     (track: TrackDefinition) => {
       if (track.isCustom && track.id !== 'custom-open-road') {
-        setCustomTracks(persistCustomTrack(track));
+        const nextTracks = persistCustomTrack(track);
+        setCustomTracks(nextTracks);
+        void syncCustomTracksToDb(nextTracks);
       }
       activateTrack(track);
     },
@@ -236,7 +264,9 @@ export function useTelemetrySession() {
 
   const removeCustomTrack = useCallback((trackId: string) => {
     clearGateOverride(trackId);
-    setCustomTracks(deleteCustomTrackFromStorage(trackId));
+    const nextTracks = deleteCustomTrackFromStorage(trackId);
+    setCustomTracks(nextTracks);
+    void syncCustomTracksToDb(nextTracks);
   }, []);
 
   const syncTrackGates = useCallback(
@@ -252,10 +282,13 @@ export function useTelemetrySession() {
       }
       if (persistOverride) {
         saveGateOverride(nextTrack);
+        if (cloudMode === 'supabase' && !riderProfile.isLocalDraft) {
+          void syncTrackGatesToCloud(riderProfile.id, nextTrack);
+        }
       }
       setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
     },
-    [recordingState],
+    [recordingState, cloudMode, riderProfile.id, riderProfile.isLocalDraft],
   );
 
   const updateGateWidth = useCallback(
@@ -356,35 +389,78 @@ export function useTelemetrySession() {
     }
   }, [recordingState]);
 
+  const persistSessionRecord = useCallback(
+    (summary: SavedSessionSummary, trackSnapshot?: TrackDefinition) => {
+      setSavedSessions((prev) => {
+        const next = [summary, ...prev];
+        saveShadowSessions(next);
+        return next;
+      });
+      void putSessionInDb(summary);
+
+      if (cloudMode === 'supabase' && !riderProfile.isLocalDraft) {
+        void syncSessionToCloud({
+          session: summary,
+          userId: riderProfile.id,
+          track: trackSnapshot,
+        }).then((res) => {
+          if (res.ok) {
+            setSavedSessions((prev) => {
+              const updated = prev.map((s) =>
+                s.id === summary.id ? { ...s, syncStatus: 'synced' as const } : s,
+              );
+              saveShadowSessions(updated);
+              void replaceAllSessionsInDb(updated);
+              return updated;
+            });
+          }
+        });
+      }
+    },
+    [cloudMode, riderProfile.id, riderProfile.isLocalDraft],
+  );
+
   const stopRecording = useCallback(() => {
     const finalSnap = engineRef.current.getSnapshot(simClockMsRef.current);
     if (finalSnap.laps.length > 0) {
-      setSavedSessions((prev) => {
-        const trackCount = prev.filter((s) => s.trackId === selectedTrack.id).length;
-        const summary: SavedSessionSummary = {
-          id: `sess_${Date.now()}`,
-          sessionLabel: `Stint ${trackCount + 1}`,
-          createdAtIso: new Date().toISOString(),
-          trackId: selectedTrack.id,
-          trackName: selectedTrack.name,
-          source,
-          bestLapMs: finalSnap.bestLapMs,
-          lapCount: finalSnap.laps.length,
-          validLapCount: finalSnap.progression.validLapCount,
-          maxSpeedKmh: Math.max(...finalSnap.laps.map((l) => l.maxSpeedKmh)),
-          maxLeanDeg: Math.max(
-            ...finalSnap.laps.map((l) => Math.max(l.maxLeanLeftDeg, l.maxLeanRightDeg)),
-          ),
-          laps: finalSnap.laps,
-          progression: finalSnap.progression,
-        };
-        const next = [summary, ...prev].slice(0, 20);
-        persistSavedSessions(next);
-        return next;
-      });
+      const trackCount = savedSessions.filter((s) => s.trackId === selectedTrack.id).length;
+      const summary: SavedSessionSummary = {
+        id: `sess_${Date.now()}`,
+        userId: riderProfile.id,
+        sessionLabel: `Stint ${trackCount + 1}`,
+        createdAtIso: new Date().toISOString(),
+        trackId: selectedTrack.id,
+        trackName: selectedTrack.name,
+        source,
+        isPublic: true,
+        syncStatus:
+          cloudMode === 'supabase' && !riderProfile.isLocalDraft
+            ? 'pending_sync'
+            : 'local_only',
+        bestLapMs: finalSnap.bestLapMs,
+        theoreticalBestMs: finalSnap.theoreticalBestMs,
+        consistencyScore: finalSnap.progression.consistencyScore,
+        lapCount: finalSnap.laps.length,
+        validLapCount: finalSnap.progression.validLapCount,
+        maxSpeedKmh: Math.max(...finalSnap.laps.map((l) => l.maxSpeedKmh)),
+        maxLeanDeg: Math.max(
+          ...finalSnap.laps.map((l) => Math.max(l.maxLeanLeftDeg, l.maxLeanRightDeg)),
+        ),
+        laps: finalSnap.laps,
+        progression: finalSnap.progression,
+      };
+      persistSessionRecord(summary, selectedTrack);
     }
     setRecordingState('idle');
-  }, [selectedTrack.id, selectedTrack.name, source]);
+  }, [
+    savedSessions,
+    selectedTrack,
+    source,
+    riderProfile.id,
+    riderProfile.isLocalDraft,
+    cloudMode,
+    persistSessionRecord,
+  ]);
 
   const resetSession = useCallback(() => {
     engineRef.current.reset();
@@ -425,9 +501,10 @@ export function useTelemetrySession() {
   const deleteSavedSession = useCallback((id: string) => {
     setSavedSessions((prev) => {
       const next = prev.filter((s) => s.id !== id);
-      persistSavedSessions(next);
+      saveShadowSessions(next);
       return next;
     });
+    void deleteSessionFromDb(id);
   }, []);
 
   const generateSampleSession = useCallback(() => {
@@ -724,6 +801,232 @@ export function useTelemetrySession() {
     setSnapshot(engineRef.current.getSnapshot(simClockMsRef.current));
   }, [trackPbLap]);
 
+  // Hydrate offline IndexedDB + Supabase authenticated user on mount
+  useEffect(() => {
+    let active = true;
+    void hydrateDatabaseState().then((res) => {
+      if (!active) return;
+      setDbEngine(res.engine);
+      if (res.sessions.length > 0) {
+        setSavedSessions(res.sessions);
+      }
+      if (res.customTracks.length > 0) {
+        setCustomTracks(res.customTracks);
+      }
+      if (res.riderProfile) {
+        setRiderProfile(res.riderProfile);
+      }
+    });
+
+    if (getCloudMode() === 'supabase') {
+      void fetchCurrentCloudUser().then((cloudProf) => {
+        if (!active || !cloudProf) return;
+        setRiderProfile(cloudProf);
+        saveRiderProfileSync(cloudProf);
+      });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const refreshTrackLeaderboard = useCallback(
+    async (verifiedOnly = false) => {
+      if (cloudMode !== 'supabase') {
+        setCloudLeaderboardEntries([]);
+        return;
+      }
+      setLeaderboardLoading(true);
+      try {
+        const res = await fetchTrackLeaderboardFromCloud({
+          trackId: selectedTrack.id,
+          verifiedOnly,
+          currentUserId: riderProfile.id,
+        });
+        if (res.error) {
+          setCloudMessage(res.error);
+        } else {
+          setCloudLeaderboardEntries(res.entries);
+        }
+      } finally {
+        setLeaderboardLoading(false);
+      }
+    },
+    [cloudMode, selectedTrack.id, riderProfile.id],
+  );
+
+  useEffect(() => {
+    void refreshTrackLeaderboard(false);
+  }, [refreshTrackLeaderboard]);
+
+  const updateRiderProfile = useCallback(
+    async (updates: Partial<RiderProfile>) => {
+      const next: RiderProfile = { ...riderProfile, ...updates };
+      setRiderProfile(next);
+      saveRiderProfileSync(next);
+
+      if (cloudMode === 'supabase' && !next.isLocalDraft) {
+        setCloudSyncBusy(true);
+        const res = await upsertCloudRiderProfile(next);
+        setCloudSyncBusy(false);
+        setCloudMessage(
+          res.ok ? 'Profile saved & synced to Supabase.' : res.error || 'Failed to sync profile.',
+        );
+      } else {
+        setCloudMessage('Rider profile saved to local database.');
+      }
+    },
+    [riderProfile, cloudMode],
+  );
+
+  const signUpRider = useCallback(
+    async (params: {
+      email: string;
+      password: string;
+      handle: string;
+      displayName: string;
+      bikeName: string;
+      bikeClass: string;
+      homeCity: string;
+    }) => {
+      setCloudSyncBusy(true);
+      const res = await signUpWithSupabase(params);
+      setCloudSyncBusy(false);
+      if (res.profile) {
+        setRiderProfile(res.profile);
+        saveRiderProfileSync(res.profile);
+      }
+      setCloudMessage(res.message);
+      return Boolean(res.profile);
+    },
+    [],
+  );
+
+  const signInRider = useCallback(async (email: string, password: string) => {
+    setCloudSyncBusy(true);
+    const res = await signInWithSupabase({ email, password });
+    setCloudSyncBusy(false);
+    if (res.profile) {
+      setRiderProfile(res.profile);
+      saveRiderProfileSync(res.profile);
+    }
+    setCloudMessage(res.message);
+    return Boolean(res.profile);
+  }, []);
+
+  const signOutRider = useCallback(async () => {
+    setCloudSyncBusy(true);
+    await signOutFromSupabase();
+    setCloudSyncBusy(false);
+    const fallback: RiderProfile = {
+      ...riderProfile,
+      id: 'local_rider',
+      email: null,
+      isLocalDraft: true,
+    };
+    setRiderProfile(fallback);
+    saveRiderProfileSync(fallback);
+    setCloudMessage('Signed out of cloud account (local database remains active).');
+  }, [riderProfile]);
+
+  const syncPendingSessionsToCloud = useCallback(async () => {
+    if (cloudMode !== 'supabase') {
+      setCloudMessage('Connect Supabase credentials first to upload saved sessions.');
+      return;
+    }
+    if (riderProfile.isLocalDraft) {
+      setCloudMessage('Sign in to a rider account before syncing sessions to the cloud.');
+      return;
+    }
+    const pending = savedSessions.filter((s) => s.syncStatus !== 'synced');
+    if (pending.length === 0) {
+      setCloudMessage('All saved sessions are already synced.');
+      return;
+    }
+
+    setCloudSyncBusy(true);
+    let syncedIds = new Set<string>();
+    let lastError: string | undefined;
+
+    for (const sess of pending) {
+      const trk =
+        customTracks.find((t) => t.id === sess.trackId) ??
+        BUILTIN_TRACKS.find((t) => t.id === sess.trackId);
+      const res = await syncSessionToCloud({
+        session: sess,
+        userId: riderProfile.id,
+        track: trk,
+      });
+      if (res.ok) {
+        syncedIds.add(sess.id);
+      } else {
+        lastError = res.error;
+      }
+    }
+
+    if (syncedIds.size > 0) {
+      setSavedSessions((prev) => {
+        const next = prev.map((s) =>
+          syncedIds.has(s.id)
+            ? { ...s, userId: riderProfile.id, syncStatus: 'synced' as const }
+            : s,
+        );
+        saveShadowSessions(next);
+        void replaceAllSessionsInDb(next);
+        return next;
+      });
+      void refreshTrackLeaderboard(false);
+    }
+
+    setCloudSyncBusy(false);
+    setCloudMessage(
+      lastError
+        ? `Synced ${syncedIds.size}/${pending.length}. Last error: ${lastError}`
+        : `Uploaded ${syncedIds.size} session${syncedIds.size === 1 ? '' : 's'} to Supabase.`,
+    );
+  }, [cloudMode, riderProfile.id, riderProfile.isLocalDraft, savedSessions, customTracks, refreshTrackLeaderboard]);
+
+  const saveSupabaseConnection = useCallback(
+    async (url: string, anonKey: string) => {
+      const ok = saveRuntimeSupabaseConfig(url, anonKey);
+      if (!ok) {
+        setCloudMessage('Enter a valid https:// Supabase URL and anon public key.');
+        return false;
+      }
+      setCloudMode(getCloudMode());
+      const cloudProf = await fetchCurrentCloudUser();
+      if (cloudProf) {
+        setRiderProfile(cloudProf);
+        saveRiderProfileSync(cloudProf);
+      }
+      setCloudMessage('Supabase configuration saved. Ready to sign in & sync.');
+      return true;
+    },
+    [],
+  );
+
+  const disconnectSupabaseConnection = useCallback(async () => {
+    await signOutFromSupabase();
+    clearRuntimeSupabaseConfig();
+    setCloudMode(getCloudMode());
+    setCloudLeaderboardEntries([]);
+    setCloudMessage('Disconnected runtime Supabase connection (local IndexedDB active).');
+  }, []);
+
+  const dbStats = useMemo(
+    () =>
+      buildLocalDatabaseStats({
+        engine: dbEngine,
+        sessions: savedSessions,
+        customTrackCount: customTracks.length,
+        gateOverrideCount: Object.keys(loadGateOverrides()).length,
+      }),
+    [dbEngine, savedSessions, customTracks.length],
+  );
+
+  const supabaseConfig = getSupabaseConfig();
+
   return {
     hardwareSpec: DEFAULT_HW_SPEC,
     selectedTrack,
@@ -741,6 +1044,14 @@ export function useTelemetrySession() {
     savedSessions,
     customTracks,
     trackPbLap,
+    riderProfile,
+    cloudMode,
+    cloudSyncBusy,
+    cloudMessage,
+    supabaseConfigSource: supabaseConfig.source,
+    dbStats,
+    cloudLeaderboardEntries,
+    leaderboardLoading,
     selectTrack,
     selectDiscoveredTrack,
     removeCustomTrack,
@@ -764,5 +1075,13 @@ export function useTelemetrySession() {
     switchSource,
     enablePhoneMotionSensors,
     loadImportedSamples,
+    updateRiderProfile,
+    signUpRider,
+    signInRider,
+    signOutRider,
+    syncPendingSessionsToCloud,
+    refreshTrackLeaderboard,
+    saveSupabaseConnection,
+    disconnectSupabaseConnection,
   };
 }

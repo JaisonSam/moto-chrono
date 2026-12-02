@@ -45,20 +45,31 @@ A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **l
    - **Live Phone GPS + Motion (`phone_gps`)**: Browser `navigator.geolocation.watchPosition` + optional `DeviceOrientationEvent` / `DeviceMotionEvent` (requires HTTPS on mobile browsers).
    - **Telemetry Replay (`esp32_import`)**: Loads exported `.gpx` or `.json` telemetry sessions.
 
+5. **Database, Rider Accounts & Online Best-Timing Comparison**:
+   - **Offline-First Local Storage (`src/db/indexedDb.ts`)**: Upgrades legacy 5 MB `localStorage` limits to **IndexedDB (`moto_chrono_db`)** across `sessions`, `custom_tracks`, `gate_overrides`, and `meta` stores with automatic legacy migration.
+   - **Supabase PostgreSQL + Auth + RLS (`supabase/migrations/001_initial_schema.sql`, `supabase/seed.sql`, `src/db/supabaseClient.ts`, `src/db/syncRepository.ts`)**: Production schema for `profiles`, `tracks`, `user_track_gates`, `sessions`, `laps`, and `track_leaderboard` SQL view with Row-Level Security and background cloud sync.
+   - **Rider Account & Online Standings (`RiderAccountModal.tsx`, `TrackLeaderboardView.tsx`, `src/engine/leaderboard.ts`)**: Manage `@handle`/bike profiles, email sign-up/sign-in, pending session upload queue, GPS-verified filtering, and head-to-head rival lap/sector/`Vmax`/lean comparisons (`Rivals` tab).
+
 ### Code Map (for Manual Edits in VS Code)
-- `src/types/telemetry.ts` — Core telemetry, gate, lap, corner, stint, discovery, and progression data types.
+- `src/types/telemetry.ts` — Core telemetry, gate, lap, corner, stint, discovery, rider profile, leaderboard, and progression data types.
 - `src/engine/geo.ts` — Local ENU projection, Haversine, gate crossing, polyline projection.
 - `src/engine/lapTimer.ts` — Stateful lap & sector timing engine (`valid`/`isOutlap` filtering + `Track PB` reference).
 - `src/engine/progression.ts` — Rider progression metrics, distance comparison, Track PB & multi-stint logic.
+- `src/engine/leaderboard.ts` — Track standings ranking, PB merging, calibration preview benchmarks, and head-to-head comparisons.
 - `src/engine/corners.ts` — Turn segmentation (`T1..Tn`) and corner-by-corner apex/lean/delta comparison.
 - `src/engine/tracks.ts` — Real-world OSM circuits, longest-straight S/F placement, and custom open track definitions.
 - `src/engine/mapTiles.ts` — Web Mercator projection, inverse `toLatLon()`, & Esri World Imagery tile cache.
 - `src/engine/gatePlacement.ts` — Separate Start / Finish / S/F / Sector placement, bearing inference, and rotation.
 - `src/engine/trackDiscovery.ts` — GPS/city nearby racetrack discovery & OSM `way` geometry importer.
 - `src/engine/simulator.ts` — 10 Hz motorcycle physics simulator (~75 km/h target top speed).
-- `src/hooks/useTelemetrySession.ts` — Session state, `sim` / `phone_gps` / replay loop, `localStorage` persistence.
+- `src/db/indexedDb.ts` — IndexedDB database & legacy `localStorage` migration.
+- `src/db/supabaseClient.ts` & `src/db/syncRepository.ts` — Supabase client, Auth, session sync, and cloud leaderboard queries.
+- `src/hooks/useTelemetrySession.ts` — Session state, `sim` / `phone_gps` / replay loop, IndexedDB & Supabase persistence.
 - `src/components/ProgressionDashboard.tsx` — Rider Progression Quickview Dashboard, corner table & SVG overlays.
+- `src/components/TrackLeaderboardView.tsx` — Online standings table & head-to-head rider comparison view.
+- `src/components/RiderAccountModal.tsx` — Rider account sign-in/up, bike profile, IndexedDB stats & Supabase sync config.
 - `src/components/TrackMapCanvas.tsx` — High-DPI Satellite + Telemetry + Interactive Gate Editor Canvas.
+- `supabase/migrations/001_initial_schema.sql` & `supabase/seed.sql` — PostgreSQL schema, triggers, RLS policies, and built-in tracks seed.
 
 ---
 

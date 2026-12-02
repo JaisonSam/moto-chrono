@@ -65,5 +65,16 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     fireEvent.click(screen.getByTitle(/Switch sensor source/i));
     expect(screen.getByText(/Telemetry Source & Logger Hardware/i)).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Close hardware modal'));
+
+    // Switch to Rivals / Online Leaderboard comparison tab
+    fireEvent.click(screen.getByTitle(/Online Track Standings/i));
+    expect(screen.getByText(/Rider Standings & Best Timing Comparison/i)).toBeTruthy();
+    expect(screen.getByText(/Head-to-Head Timing Comparison/i)).toBeTruthy();
+
+    // Open Rider Account & Database modal
+    fireEvent.click(screen.getByLabelText('Open rider account and database'));
+    expect(screen.getByText(/Rider Account & Database/i)).toBeTruthy();
+    expect(screen.getByText(/Local Storage Engine/i)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close rider account modal'));
   });
 });

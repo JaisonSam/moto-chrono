@@ -294,6 +294,15 @@ export function LapListDrawer({
                             {sess.sessionLabel}
                           </span>
                         ) : null}
+                        <span
+                          className={`ml-1.5 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                            sess.syncStatus === 'synced'
+                              ? 'bg-red-600/20 text-red-300'
+                              : 'bg-neutral-900 text-neutral-400'
+                          }`}
+                        >
+                          {sess.syncStatus === 'synced' ? 'Cloud Synced' : 'IndexedDB Local'}
+                        </span>
                       </div>
                       <div className="text-[11px] text-neutral-400">
                         {new Date(sess.createdAtIso).toLocaleString()} •{' '}

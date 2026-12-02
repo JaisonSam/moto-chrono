@@ -6,7 +6,9 @@ import { LapTimerHero } from './components/LapTimerHero';
 import { MotoGauges } from './components/MotoGauges';
 import { PredictiveDeltaBar } from './components/PredictiveDeltaBar';
 import { ProgressionDashboard } from './components/ProgressionDashboard';
+import { RiderAccountModal } from './components/RiderAccountModal';
 import { TopTelemetryBar } from './components/TopTelemetryBar';
+import { TrackLeaderboardView } from './components/TrackLeaderboardView';
 import { TrackMapCanvas } from './components/TrackMapCanvas';
 import { TrackSetupModal } from './components/TrackSetupModal';
 import { detectCornersFromLap } from './engine/corners';
@@ -22,6 +24,7 @@ export function App() {
   const [lapsOpen, setLapsOpen] = useState(false);
   const [trackModalOpen, setTrackModalOpen] = useState(false);
   const [hwModalOpen, setHwModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const liveOverlayRefLap = useMemo(() => {
     if (session.snapshot.referenceLapNumber !== null) {
@@ -65,13 +68,16 @@ export function App() {
         lapCount={session.snapshot.laps.length}
         wakeLockActive={wakeLock.isActive}
         wakeLockSupported={wakeLock.isSupported}
+        riderHandle={session.riderProfile.handle}
+        cloudMode={session.cloudMode}
         onToggleWakeLock={wakeLock.toggleWakeLock}
         onOpenTrackModal={() => setTrackModalOpen(true)}
         onOpenHardwareModal={() => setHwModalOpen(true)}
         onOpenLapsDrawer={() => setLapsOpen(true)}
+        onOpenAccountModal={() => setAccountModalOpen(true)}
       />
 
-      {layout !== 'progression' ? (
+      {layout !== 'progression' && layout !== 'leaderboard' ? (
         <PredictiveDeltaBar
           deltaMs={session.snapshot.deltaMs}
           predictedLapMs={session.snapshot.predictedLapMs}
@@ -92,7 +98,22 @@ export function App() {
             : 'grid-cols-1'
         }`}
       >
-        {layout === 'progression' ? (
+        {layout === 'leaderboard' ? (
+          <TrackLeaderboardView
+            track={session.selectedTrack}
+            cloudMode={session.cloudMode}
+            riderProfile={session.riderProfile}
+            cloudEntries={session.cloudLeaderboardEntries}
+            savedSessions={session.savedSessions}
+            liveLaps={session.snapshot.laps}
+            liveTheoreticalBestMs={session.snapshot.theoreticalBestMs}
+            liveSource={session.source}
+            loading={session.leaderboardLoading}
+            onRefresh={(verifiedOnly) => void session.refreshTrackLeaderboard(verifiedOnly)}
+            onOpenAccountModal={() => setAccountModalOpen(true)}
+            onLoadDemoSession={session.generateSampleSession}
+          />
+        ) : layout === 'progression' ? (
           <ProgressionDashboard
             track={session.selectedTrack}
             snapshot={session.snapshot}
@@ -196,6 +217,23 @@ export function App() {
         onSelectSource={session.switchSource}
         onEnablePhoneMotion={() => void session.enablePhoneMotionSensors()}
         onImportSamples={session.loadImportedSamples}
+      />
+
+      <RiderAccountModal
+        open={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+        riderProfile={session.riderProfile}
+        cloudMode={session.cloudMode}
+        cloudSyncBusy={session.cloudSyncBusy}
+        cloudMessage={session.cloudMessage}
+        dbStats={session.dbStats}
+        onSaveProfile={session.updateRiderProfile}
+        onSignUp={session.signUpRider}
+        onSignIn={session.signInRider}
+        onSignOut={session.signOutRider}
+        onSyncPendingSessions={session.syncPendingSessionsToCloud}
+        onSaveSupabaseConfig={session.saveSupabaseConnection}
+        onDisconnectSupabaseConfig={session.disconnectSupabaseConnection}
       />
     </div>
   );

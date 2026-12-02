@@ -12,7 +12,15 @@ A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA for motorcycle
 - **Rider Progression Quickview (`Progress` tab)**: Session gain (`L1 → Best`), pace trend slope, consistency score (`0–100`), time left on track (`Best − Theoretical`), weakest-sector coaching callout, technique gains (lean angle, `Vmax`, braking G), Track PB tracking, and distance-aligned Time Delta / Speed / Lean comparison charts.
 - **Motorcycle Gauges**: `0–90 km/h` speedometer (`Vmax` hold), SVG lean-angle bank indicator (`MAX L` / `MAX R`), and `±1.5g` friction circle (`G-Ball`).
 - **Interactive Track Map**: Speed/lean-colored telemetry trace, `S/F` and sector gate lines, live rider heading chevron, best-lap ghost dot, and **Drop S/F** gate placement.
-- **Data & Export**: Built-in ~75 km/h 10 Hz physics simulator, live Browser/Phone GPS + Motion sensor support, `.gpx`/`.json` log replay, `localStorage` session history, and CSV / GPX / JSON export.
+- **Data & Export**: Built-in ~75 km/h 10 Hz physics simulator, live Browser/Phone GPS + Motion sensor support, `.gpx`/`.json` log replay, offline **IndexedDB (`moto_chrono_db`)** storage, **Supabase PostgreSQL + Auth + RLS** cloud sync (`supabase/migrations/001_initial_schema.sql`), **`Rivals`** online track leaderboard comparison, and CSV / GPX / JSON export.
+
+## Cloud Database Setup (Supabase PostgreSQL)
+
+1. Create a Supabase project and run [001_initial_schema.sql](supabase/migrations/001_initial_schema.sql) followed by [seed.sql](supabase/seed.sql) in the Supabase SQL Editor.
+2. Copy `.env.example` to `.env.local` (and add the same variables in Vercel Project Settings):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+3. Open **Rider Account & Database** (`@rider` button in the header) to create an account, sync offline IndexedDB rides to Postgres, and compare timings in the **`Rivals`** tab.
 
 ## Local Development in VS Code
 

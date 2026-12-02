@@ -2,7 +2,7 @@ export type SensorSource = 'sim' | 'phone_gps' | 'esp32_import';
 
 export type RecordingState = 'idle' | 'recording' | 'paused';
 
-export type DashLayout = 'split' | 'timing' | 'map' | 'progression';
+export type DashLayout = 'split' | 'timing' | 'map' | 'progression' | 'leaderboard';
 
 export type MapColorMode = 'speed' | 'lean' | 'sector';
 
@@ -252,20 +252,81 @@ export interface LiveTimingSnapshot {
   progression: RiderProgressionMetrics;
 }
 
+export type SessionSyncStatus = 'local_only' | 'pending_sync' | 'synced';
+
 export interface SavedSessionSummary {
   id: string;
+  userId?: string | null;
   sessionLabel?: string;
   createdAtIso: string;
+  updatedAtIso?: string;
   trackId: string;
   trackName: string;
   source: SensorSource;
+  isPublic?: boolean;
+  syncStatus?: SessionSyncStatus;
   bestLapMs: number | null;
+  theoreticalBestMs?: number | null;
+  consistencyScore?: number | null;
   lapCount: number;
   validLapCount?: number;
   maxSpeedKmh: number;
   maxLeanDeg: number;
   laps: LapRecord[];
   progression?: RiderProgressionMetrics;
+}
+
+export type CloudMode = 'supabase' | 'local_offline';
+
+export interface RiderProfile {
+  id: string;
+  handle: string;
+  displayName: string;
+  bikeName: string;
+  bikeClass: string;
+  homeCity: string;
+  email?: string | null;
+  isLocalDraft?: boolean;
+}
+
+export interface LeaderboardEntry {
+  entryId: string;
+  trackId: string;
+  userId: string;
+  riderHandle: string;
+  displayName: string;
+  bikeName: string;
+  bikeClass: string;
+  sessionId: string;
+  bestLapMs: number;
+  sectorMs: number[];
+  theoreticalBestMs: number | null;
+  maxSpeedKmh: number;
+  maxLeanDeg: number;
+  maxBrakeG?: number;
+  source: SensorSource;
+  isVerifiedGps: boolean;
+  achievedAtIso: string;
+  isCurrentUser: boolean;
+  isPreviewBenchmark?: boolean;
+  referenceSamples?: LapReferencePoint[];
+}
+
+export interface RankedLeaderboardEntry extends LeaderboardEntry {
+  rank: number;
+  gapToP1Ms: number;
+  deltaToUserBestMs: number | null;
+}
+
+export interface LocalDatabaseStats {
+  engine: 'IndexedDB' | 'localStorage_fallback';
+  dbName: string;
+  sessionCount: number;
+  lapCount: number;
+  customTrackCount: number;
+  gateOverrideCount: number;
+  pendingSyncCount: number;
+  syncedCount: number;
 }
 
 export interface HardwareTelemetrySpec {

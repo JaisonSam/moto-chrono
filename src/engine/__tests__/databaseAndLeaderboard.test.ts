@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildLocalDatabaseStats,
+  MOTO_CHRONO_DB_NAME,
+} from '../../db/indexedDb';
+import { getCloudMode, getSupabaseConfig } from '../../db/supabaseClient';
+import {
+  buildPreviewBenchmarkRivals,
+  computeHeadToHeadComparison,
+  findUserBestEntryForTrack,
+  mergeLeaderboardEntries,
+  rankLeaderboardEntries,
+} from '../leaderboard';
+import { BUILTIN_TRACKS } from '../tracks';
+import type { LapRecord, RiderProfile, SavedSessionSummary } from '../../types/telemetry';
+
+function makeLap(partial: Partial<LapRecord> & { lapNumber: number; lapTimeMs: number }): LapRecord {
+  return {
+    startTimeMs: 0,
+    endTimeMs: partial.lapTimeMs,
+    valid: true,
+    isOutlap: false,
+    sectorMs: [18000, 19000, partial.lapTimeMs - 37000],
+    maxSpeedKmh: 74.5,
+    avgSpeedKmh: 58.2,
+    maxLeanLeftDeg: 38,
+    maxLeanRightDeg: 40,
+    maxBrakeG: 0.9,
+    maxAccelG: 0.65,
+    samples: [],
+    ...partial,
+  };
+}
+
+const TEST_PROFILE: RiderProfile = {
+  id: 'rider_123',
+  handle: 'jaison_moto',
+  displayName: 'Jaison Sam',
+  bikeName: 'MiniGP 155',
+  bikeClass: '155cc Track',
+  homeCity: 'Bengaluru',
+  isLocalDraft: false,
+};
+
+describe('Leaderboard ranking & database repository helpers', () => {
+  it('ranks leaderboard entries fastest-first and ignores invalid/outlap laps for user PB', () => {
+    const invalidFastLap = makeLap({ lapNumber: 1, lapTimeMs: 42000, valid: false });
+    const outlapFast = makeLap({ lapNumber: 2, lapTimeMs: 43000, isOutlap: true });
+    const validPbLap = makeLap({ lapNumber: 3, lapTimeMs: 53200, maxSpeedKmh: 76.2 });
+
+    const saved: SavedSessionSummary[] = [
+      {
+        id: 'sess_saved_1',
+        trackId: 'aruani-grid',
+        trackName: 'Aruani Grid',
+        source: 'phone_gps',
+        createdAtIso: '2026-12-01T00:00:00.000Z',
+        bestLapMs: 54100,
+        lapCount: 1,
+        maxSpeedKmh: 73.1,
+        maxLeanDeg: 37,
+        laps: [makeLap({ lapNumber: 1, lapTimeMs: 54100 })],
+      },
+    ];
+
+    const userBest = findUserBestEntryForTrack({
+      trackId: 'aruani-grid',
+      savedSessions: saved,
+      liveLaps: [invalidFastLap, outlapFast, validPbLap],
+      liveTheoreticalBestMs: 52800,
+      liveSource: 'esp32_import',
+      profile: TEST_PROFILE,
+      verifiedOnly: true,
+    });
+
+    expect(userBest).not.toBeNull();
+    expect(userBest?.bestLapMs).toBe(53200);
+    expect(userBest?.isVerifiedGps).toBe(true);
+
+    const rivals = buildPreviewBenchmarkRivals(BUILTIN_TRACKS[0]);
+    const ranked = mergeLeaderboardEntries({
+      cloudEntries: [],
+      localUserEntry: userBest,
+      previewEntries: rivals,
+      currentUserId: TEST_PROFILE.id,
+    });
+
+    expect(ranked.length).toBe(rivals.length + 1);
+    for (let i = 1; i < ranked.length; i++) {
+      expect(ranked[i].bestLapMs).toBeGreaterThanOrEqual(ranked[i - 1].bestLapMs);
+      expect(ranked[i].rank).toBe(i + 1);
+    }
+    expect(ranked[0].gapToP1Ms).toBe(0);
+  });
+
+  it('computes head-to-head lap, sector, Vmax, and lean deltas accurately', () => {
+    const userBest = findUserBestEntryForTrack({
+      trackId: 'aruani-grid',
+      savedSessions: [],
+      liveLaps: [makeLap({ lapNumber: 1, lapTimeMs: 54000, sectorMs: [18000, 18500, 17500], maxSpeedKmh: 75.5, maxLeanRightDeg: 41 })],
+      liveTheoreticalBestMs: 54000,
+      liveSource: 'phone_gps',
+      profile: TEST_PROFILE,
+    })!;
+
+    const rival = buildPreviewBenchmarkRivals(BUILTIN_TRACKS[0])[0];
+    const cmp = computeHeadToHeadComparison(userBest, rival);
+
+    expect(cmp.lapDeltaMs).toBe(userBest.bestLapMs - rival.bestLapMs);
+    expect(cmp.speedDeltaKmh).toBeCloseTo(userBest.maxSpeedKmh - rival.maxSpeedKmh, 4);
+    expect(cmp.leanDeltaDeg).toBeCloseTo(userBest.maxLeanDeg - rival.maxLeanDeg, 4);
+    expect(cmp.sectorDeltasMs.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('computes rank & local database statistics cleanly without cloud credentials', () => {
+    const ranked = rankLeaderboardEntries([], null);
+    expect(ranked).toEqual([]);
+
+    expect(getSupabaseConfig().source).toBe('unconfigured');
+    expect(getCloudMode()).toBe('local_offline');
+
+    const stats = buildLocalDatabaseStats({
+      engine: 'IndexedDB',
+      sessions: [
+        {
+          id: 's1',
+          trackId: 'aruani-grid',
+          trackName: 'Aruani Grid',
+          source: 'sim',
+          syncStatus: 'pending_sync',
+          createdAtIso: '2026-12-01T00:00:00.000Z',
+          bestLapMs: 54000,
+          lapCount: 4,
+          maxSpeedKmh: 75,
+          maxLeanDeg: 40,
+          laps: [],
+        },
+        {
+          id: 's2',
+          trackId: 'aruani-grid',
+          trackName: 'Aruani Grid',
+          source: 'phone_gps',
+          syncStatus: 'synced',
+          createdAtIso: '2026-12-01T01:00:00.000Z',
+          bestLapMs: 53500,
+          lapCount: 3,
+          maxSpeedKmh: 76,
+          maxLeanDeg: 42,
+          laps: [],
+        },
+      ],
+      customTrackCount: 2,
+      gateOverrideCount: 1,
+    });
+
+    expect(stats.dbName).toBe(MOTO_CHRONO_DB_NAME);
+    expect(stats.sessionCount).toBe(2);
+    expect(stats.lapCount).toBe(7);
+    expect(stats.pendingSyncCount).toBe(1);
+    expect(stats.syncedCount).toBe(1);
+    expect(stats.customTrackCount).toBe(2);
+    expect(stats.gateOverrideCount).toBe(1);
+  });
+});

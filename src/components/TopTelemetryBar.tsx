@@ -9,8 +9,11 @@ import {
   Sun,
   Timer,
   TrendingUp,
+  User,
+  Users,
 } from 'lucide-react';
 import type {
+  CloudMode,
   DashLayout,
   RecordingState,
   SensorSource,
@@ -28,10 +31,13 @@ interface TopTelemetryBarProps {
   lapCount: number;
   wakeLockActive: boolean;
   wakeLockSupported: boolean;
+  riderHandle: string;
+  cloudMode: CloudMode;
   onToggleWakeLock: () => void;
   onOpenTrackModal: () => void;
   onOpenHardwareModal: () => void;
   onOpenLapsDrawer: () => void;
+  onOpenAccountModal: () => void;
 }
 
 export function TopTelemetryBar({
@@ -44,10 +50,13 @@ export function TopTelemetryBar({
   lapCount,
   wakeLockActive,
   wakeLockSupported,
+  riderHandle,
+  cloudMode,
   onToggleWakeLock,
   onOpenTrackModal,
   onOpenHardwareModal,
   onOpenLapsDrawer,
+  onOpenAccountModal,
 }: TopTelemetryBarProps) {
   const sourceLabel =
     source === 'sim'
@@ -199,6 +208,19 @@ export function TopTelemetryBar({
               <TrendingUp className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Progress</span>
             </button>
+            <button
+              type="button"
+              onClick={() => onChangeLayout('leaderboard')}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                layout === 'leaderboard'
+                  ? 'bg-red-600/25 text-red-400 ring-1 ring-red-500/50'
+                  : 'text-neutral-400 hover:text-white'
+              }`}
+              title="Online Track Standings & Best Timing Comparison"
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Rivals</span>
+            </button>
           </div>
 
           {/* Wake Lock Toggle */}
@@ -217,6 +239,22 @@ export function TopTelemetryBar({
               <span className="hidden xl:inline">{wakeLockActive ? 'Awake' : 'Wake'}</span>
             </button>
           ) : null}
+
+          {/* Rider Account & DB Button */}
+          <button
+            type="button"
+            onClick={onOpenAccountModal}
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-2 text-xs font-semibold text-white transition hover:border-red-500/50"
+            title="Rider Account, IndexedDB & Supabase Cloud Sync"
+            aria-label="Open rider account and database"
+          >
+            <User
+              className={`h-3.5 w-3.5 ${
+                cloudMode === 'supabase' ? 'text-red-500' : 'text-neutral-300'
+              }`}
+            />
+            <span className="hidden lg:inline truncate max-w-[90px]">@{riderHandle}</span>
+          </button>
 
           {/* Laps Button */}
           <button
