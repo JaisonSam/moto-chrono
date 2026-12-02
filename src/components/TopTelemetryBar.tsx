@@ -5,7 +5,6 @@ import {
   Radio,
   Satellite,
   Smartphone,
-  Sun,
   TrendingUp,
   User,
   Users,
@@ -29,12 +28,9 @@ interface TopTelemetryBarProps {
   layout: DashLayout;
   onChangeLayout: (layout: DashLayout) => void;
   lapCount: number;
-  wakeLockActive: boolean;
-  wakeLockSupported: boolean;
   riderHandle: string;
   isSignedIn?: boolean;
   cloudMode: CloudMode;
-  onToggleWakeLock: () => void;
   onOpenTrackModal: () => void;
   onOpenHardwareModal: () => void;
   onOpenLapsDrawer: () => void;
@@ -50,12 +46,9 @@ export function TopTelemetryBar({
   layout,
   onChangeLayout,
   lapCount,
-  wakeLockActive,
-  wakeLockSupported,
   riderHandle,
   isSignedIn = false,
   cloudMode,
-  onToggleWakeLock,
   onOpenTrackModal,
   onOpenHardwareModal,
   onOpenLapsDrawer,
@@ -203,23 +196,6 @@ export function TopTelemetryBar({
               </button>
             ) : null}
           </div>
-
-          {/* Wake Lock Toggle */}
-          {wakeLockSupported ? (
-            <button
-              type="button"
-              onClick={onToggleWakeLock}
-              className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition ${
-                wakeLockActive
-                  ? 'border-red-500/60 bg-red-600/20 text-red-300'
-                  : 'border-neutral-700 bg-neutral-900 text-neutral-400 hover:text-white'
-              }`}
-              title="Keep display awake while riding"
-            >
-              <Sun className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">{wakeLockActive ? 'Awake' : 'Wake'}</span>
-            </button>
-          ) : null}
 
           {/* Rider Account & DB Login Button (only unlocked when Mobile GPS or External Module is connected) */}
           {isConnected ? (

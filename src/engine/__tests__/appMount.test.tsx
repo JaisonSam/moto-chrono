@@ -51,6 +51,7 @@ describe('Full App DOM mount & interactive smoke checks', () => {
     expect(screen.queryByText('Map')).toBeNull();
     expect(screen.queryByTitle(/Online Track Standings/i)).toBeNull();
     expect(screen.queryByLabelText('Open rider account and database')).toBeNull();
+    expect(screen.queryByTitle('Keep display awake while riding')).toBeNull();
 
     // Follow-Bike camera button exists in toolbar and toggles cleanly; Open Track / Live GPS enables it automatically
     const followBtn = screen.getByLabelText('Follow bike camera');

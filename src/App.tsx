@@ -13,12 +13,10 @@ import { TrackMapCanvas } from './components/TrackMapCanvas';
 import { TrackSetupModal } from './components/TrackSetupModal';
 import { detectCornersFromLap } from './engine/corners';
 import { useTelemetrySession } from './hooks/useTelemetrySession';
-import { useWakeLock } from './hooks/useWakeLock';
 import type { DashLayout } from './types/telemetry';
 
 export function App() {
   const session = useTelemetrySession();
-  const wakeLock = useWakeLock();
 
   const [layout, setLayout] = useState<DashLayout>('split');
   const [lapsOpen, setLapsOpen] = useState(false);
@@ -79,12 +77,9 @@ export function App() {
         layout={effectiveLayout}
         onChangeLayout={setLayout}
         lapCount={session.snapshot.laps.length}
-        wakeLockActive={wakeLock.isActive}
-        wakeLockSupported={wakeLock.isSupported}
         riderHandle={session.riderProfile.handle}
         isSignedIn={!session.riderProfile.isLocalDraft && session.cloudMode === 'supabase'}
         cloudMode={session.cloudMode}
-        onToggleWakeLock={wakeLock.toggleWakeLock}
         onOpenTrackModal={() => setTrackModalOpen(true)}
         onOpenHardwareModal={() => setHwModalOpen(true)}
         onOpenLapsDrawer={() => setLapsOpen(true)}
