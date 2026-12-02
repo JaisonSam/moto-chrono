@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { leanToColor, speedToColor } from '../../components/TrackMapCanvas';
 import {
   applyGatePlacementToTrack,
   removeTrackGate,
@@ -166,5 +167,30 @@ describe('map inverse projection & separate start/finish placement', () => {
     const reverted = removeTrackGate(rotated, 'fin');
     expect(reverted.mode).toBe('circuit');
     expect(reverted.gates.map((g) => g.label)).toEqual(['S/F']);
+  });
+});
+
+describe('telemetry heatmap palette', () => {
+  function parseRgb(str: string): [number, number, number] {
+    const match = str.match(/^rgb\((\d+),(\d+),(\d+)\)$/);
+    expect(match).not.toBeNull();
+    return [Number(match![1]), Number(match![2]), Number(match![3])];
+  }
+
+  it('uses vivid non-red, non-grey, non-white tones across speed and lean ranges', () => {
+    const samples = [
+      ...[20, 32, 45, 58, 70, 80, 120].map((v) => speedToColor(v, 20, 120)),
+      ...[0, 10, 22, 35, 45, -40].map((deg) => leanToColor(deg)),
+    ];
+
+    for (const color of samples) {
+      const [r, g, b] = parseRgb(color);
+      // Exclude greyscale / white (where channels are nearly equal)
+      const spread = Math.max(r, g, b) - Math.min(r, g, b);
+      expect(spread).toBeGreaterThanOrEqual(80);
+      // Exclude racing red (dominant red with suppressed green & blue)
+      const isRedTone = r > 180 && g < 110 && b < 110;
+      expect(isRedTone).toBe(false);
+    }
   });
 });

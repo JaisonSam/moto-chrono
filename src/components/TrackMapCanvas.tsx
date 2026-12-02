@@ -57,27 +57,44 @@ interface TrackMapCanvasProps {
   onResetGates?: () => void;
 }
 
-function speedToColor(speedKmh: number): string {
-  const t = Math.max(0, Math.min(1, (speedKmh - 20) / 55));
-  if (t < 0.5) {
-    // Low -> mid speed: neutral grey (#737373) -> crisp white (#FFFFFF)
-    const k = t * 2;
-    const v = Math.round(115 + (255 - 115) * k);
-    return `rgb(${v},${v},${v})`;
-  }
-  // Mid -> high speed: crisp white (#FFFFFF) -> racing red (#EF4444)
-  const k = (t - 0.5) * 2;
-  const r = Math.round(255 + (239 - 255) * k);
-  const g = Math.round(255 + (68 - 255) * k);
-  const b = Math.round(255 + (68 - 255) * k);
+const SPEED_HEATMAP_STOPS: ReadonlyArray<[number, number, number]> = [
+  [59, 130, 246], // Low speed / braking: Cobalt Blue (#3B82F6)
+  [6, 182, 212], // Corner mid-speed: Electric Cyan (#06B6D4)
+  [34, 197, 94], // Corner exit: Emerald Green (#22C55E)
+  [250, 204, 21], // Peak speed: Vivid Gold (#FACC15)
+];
+
+const LEAN_HEATMAP_STOPS: ReadonlyArray<[number, number, number]> = [
+  [56, 189, 248], // Upright / entry: Sky Blue (#38BDF8)
+  [16, 185, 129], // Mid lean: Emerald (#10B981)
+  [250, 204, 21], // Deep lean: Vivid Gold (#FACC15)
+];
+
+function interpolateColorStops(
+  t: number,
+  stops: ReadonlyArray<[number, number, number]>,
+): string {
+  const clamped = Math.max(0, Math.min(1, t));
+  const scaled = clamped * (stops.length - 1);
+  const idx = Math.min(stops.length - 2, Math.floor(scaled));
+  const localT = scaled - idx;
+  const [r1, g1, b1] = stops[idx];
+  const [r2, g2, b2] = stops[idx + 1];
+  const r = Math.round(r1 + (r2 - r1) * localT);
+  const g = Math.round(g1 + (g2 - g1) * localT);
+  const b = Math.round(b1 + (b2 - b1) * localT);
   return `rgb(${r},${g},${b})`;
 }
 
-function leanToColor(leanDeg: number): string {
-  const absL = Math.abs(leanDeg);
-  if (absL > 34) return '#EF4444';
-  if (absL > 20) return '#FFFFFF';
-  return '#A3A3A3';
+export function speedToColor(speedKmh: number, minSpeedKmh = 20, maxSpeedKmh = 75): string {
+  const span = Math.max(20, maxSpeedKmh - minSpeedKmh);
+  const t = (speedKmh - minSpeedKmh) / span;
+  return interpolateColorStops(t, SPEED_HEATMAP_STOPS);
+}
+
+export function leanToColor(leanDeg: number): string {
+  const t = Math.abs(leanDeg) / 45;
+  return interpolateColorStops(t, LEAN_HEATMAP_STOPS);
 }
 
 function drawColoredTrace(
@@ -89,9 +106,35 @@ function drawColoredTrace(
   fixedColor?: string,
 ) {
   if (points.length < 2) return;
+
+  let minSpd = 20;
+  let maxSpd = 75;
+  if (!fixedColor && colorMode === 'speed') {
+    let obsMin = Infinity;
+    let obsMax = -Infinity;
+    for (const p of points) {
+      if (p.speedKmh < obsMin) obsMin = p.speedKmh;
+      if (p.speedKmh > obsMax) obsMax = p.speedKmh;
+    }
+    minSpd = Math.min(20, obsMin);
+    maxSpd = Math.max(75, obsMax);
+  }
+
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+
+  // Dark contrast halo beneath heatmap so Blue -> Cyan -> Green -> Gold pops over satellite terrain
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i++) {
+    const pt = toPx(points[i].lat, points[i].lon);
+    if (i === 0) ctx.moveTo(pt.px, pt.py);
+    else ctx.lineTo(pt.px, pt.py);
+  }
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+  ctx.lineWidth = lineWidth + 2.4;
+  ctx.stroke();
+
   ctx.lineWidth = lineWidth;
   for (let i = 1; i < points.length; i++) {
     const a = toPx(points[i - 1].lat, points[i - 1].lon);
@@ -102,10 +145,10 @@ function drawColoredTrace(
     ctx.strokeStyle =
       fixedColor ??
       (colorMode === 'speed'
-        ? speedToColor(points[i].speedKmh)
+        ? speedToColor(points[i].speedKmh, minSpd, maxSpd)
         : colorMode === 'lean'
           ? leanToColor(points[i].leanDeg)
-          : '#E5E5E5');
+          : '#2DD4BF');
     ctx.stroke();
   }
   ctx.restore();
@@ -1041,9 +1084,36 @@ export function TrackMapCanvas({
 
         {/* Bottom Legend Overlay */}
         <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-2.5 rounded-md bg-black/85 px-2 py-1 text-[10px] font-medium text-neutral-300 backdrop-blur-sm">
+          {colorMode === 'speed' ? (
+            <span className="flex items-center gap-1">
+              <span>Slow</span>
+              <span
+                className="h-1.5 w-12 rounded-full"
+                style={{
+                  background: 'linear-gradient(90deg, #3B82F6 0%, #06B6D4 35%, #22C55E 68%, #FACC15 100%)',
+                }}
+              />
+              <span>Fast</span>
+            </span>
+          ) : colorMode === 'lean' ? (
+            <span className="flex items-center gap-1">
+              <span>0°</span>
+              <span
+                className="h-1.5 w-12 rounded-full"
+                style={{
+                  background: 'linear-gradient(90deg, #38BDF8 0%, #10B981 50%, #FACC15 100%)',
+                }}
+              />
+              <span>45°+</span>
+            </span>
+          ) : (
+            <span className="flex items-center gap-1">
+              <span className="h-1.5 w-4 rounded-full bg-teal-400" /> Trace
+            </span>
+          )}
           {overlayCompareLap ? (
             <span className="flex items-center gap-1">
-              <span className="h-0.5 w-3 bg-red-500" /> Compare L{overlayCompareLap.lapNumber}
+              Compare L{overlayCompareLap.lapNumber}
             </span>
           ) : (
             <span className="flex items-center gap-1">
