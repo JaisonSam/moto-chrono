@@ -118,9 +118,9 @@ describe('Full App DOM mount & interactive smoke checks', () => {
       />,
     );
 
-    expect(screen.getByText(/Signed In as @jaison_r15/i)).toBeTruthy();
+    expect(screen.getByText(/@jaison_r15/i)).toBeTruthy();
     const logoutButtons = screen.getAllByRole('button', { name: /Log Out/i });
-    expect(logoutButtons.length).toBeGreaterThanOrEqual(2);
+    expect(logoutButtons).toHaveLength(1);
     fireEvent.click(logoutButtons[0]);
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });

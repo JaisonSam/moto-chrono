@@ -213,8 +213,9 @@ export function RiderAccountModal({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-red-500" />
-                    <span className="display-heading text-xs font-bold uppercase tracking-wider text-white">
-                      Signed In as @{riderProfile.handle}
+                    <span className="display-heading text-xs font-bold tracking-wider text-white">
+                      <span className="uppercase">Signed In as</span>{' '}
+                      <span className="tabular-telemetry text-red-400">@{riderProfile.handle}</span>
                     </span>
                   </div>
                   {riderProfile.email ? (
@@ -333,20 +334,9 @@ export function RiderAccountModal({
                   Rider Profile & Motorcycle
                 </span>
               </div>
-              {isSignedInCloud ? (
-                <button
-                  type="button"
-                  disabled={cloudSyncBusy}
-                  onClick={() => void onSignOut()}
-                  className="flex items-center gap-1 rounded-md border border-red-500/50 bg-red-600/15 px-2.5 py-1 text-[11px] font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
-                >
-                  <LogOut className="h-3 w-3" /> Log Out
-                </button>
-              ) : (
-                <span className="rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] text-neutral-400">
-                  Local Rider Profile
-                </span>
-              )}
+              <span className="rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] text-neutral-400">
+                {isSignedInCloud ? 'Cloud Synced Profile' : 'Local Rider Profile'}
+              </span>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -398,28 +388,14 @@ export function RiderAccountModal({
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={cloudSyncBusy}
-                className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-bold text-white transition hover:border-red-500/60"
-              >
-                <Save className="h-3.5 w-3.5 text-red-400" />
-                <span>Save Profile</span>
-              </button>
-
-              {isSignedInCloud ? (
-                <button
-                  type="button"
-                  disabled={cloudSyncBusy}
-                  onClick={() => void onSignOut()}
-                  className="flex items-center gap-1.5 rounded-lg border border-red-500/60 bg-red-600/20 px-3 py-1.5 text-xs font-bold text-red-300 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Log Out</span>
-                </button>
-              ) : null}
-            </div>
+            <button
+              type="submit"
+              disabled={cloudSyncBusy}
+              className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-bold text-white transition hover:border-red-500/60"
+            >
+              <Save className="h-3.5 w-3.5 text-red-400" />
+              <span>Save Profile</span>
+            </button>
           </form>
 
           {/* 4. Supabase Connection Setup */}

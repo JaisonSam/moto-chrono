@@ -4,6 +4,7 @@ import {
   MOTO_CHRONO_DB_NAME,
 } from '../../db/indexedDb';
 import { getCloudMode, getSupabaseConfig } from '../../db/supabaseClient';
+import { buildCloudLapPayloads, buildCloudSessionPayload } from '../../db/syncRepository';
 import {
   buildPreviewBenchmarkRivals,
   computeHeadToHeadComparison,
@@ -171,5 +172,41 @@ describe('Leaderboard ranking & database repository helpers', () => {
     expect(stats.syncedCount).toBe(1);
     expect(stats.customTrackCount).toBe(2);
     expect(stats.gateOverrideCount).toBe(1);
+  });
+
+  it('rounds floating-point millisecond telemetry values to Postgres integers for cloud sync', () => {
+    const floatSession: SavedSessionSummary = {
+      id: 'sess_float_test',
+      trackId: 'aruani-grid',
+      trackName: 'Aruani Grid',
+      source: 'sim',
+      createdAtIso: '2026-12-02T07:45:00.000Z',
+      bestLapMs: 69193.39038085938,
+      theoreticalBestMs: 68412.82,
+      consistencyScore: 91.6,
+      lapCount: 1,
+      validLapCount: 1,
+      maxSpeedKmh: 75.4,
+      maxLeanDeg: 39.2,
+      laps: [
+        makeLap({
+          lapNumber: 1,
+          lapTimeMs: 69193.39038085938,
+          sectorMs: [20157.456787109375, 24100.49, 24935.44],
+        }),
+      ],
+    };
+
+    const sessRow = buildCloudSessionPayload(floatSession, 'user_1');
+    expect(Number.isInteger(sessRow.best_lap_ms)).toBe(true);
+    expect(sessRow.best_lap_ms).toBe(69193);
+    expect(sessRow.theoretical_best_ms).toBe(68413);
+    expect(sessRow.consistency_score).toBe(92);
+
+    const lapRows = buildCloudLapPayloads(floatSession, 'user_1');
+    expect(Number.isInteger(lapRows[0].lap_time_ms)).toBe(true);
+    expect(lapRows[0].lap_time_ms).toBe(69193);
+    expect(lapRows[0].sector_ms).toEqual([20157, 24100, 24935]);
+    expect(lapRows[0].sector_ms.every((n) => Number.isInteger(n))).toBe(true);
   });
 });

@@ -198,7 +198,7 @@ export async function ensureCloudTrackRow(
       location: track.location,
       mode: track.mode,
       category: track.category ?? 'circuit',
-      length_meters: Math.round(track.lengthMeters),
+      length_meters: Math.max(0, Math.round(Number(track.lengthMeters) || 0)),
       origin_lat: track.originLat,
       origin_lon: track.originLon,
       centerline: track.centerline.slice(0, 300),
@@ -231,6 +231,63 @@ export async function syncTrackGatesToCloud(
   );
 }
 
+function toPositiveIntOrNull(value: number | null | undefined): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const rounded = Math.round(value);
+  return rounded > 0 ? rounded : null;
+}
+
+export function buildCloudSessionPayload(session: SavedSessionSummary, userId: string) {
+  const rawConsistency = session.consistencyScore ?? session.progression?.consistencyScore;
+  const consistencyScore =
+    typeof rawConsistency === 'number' && Number.isFinite(rawConsistency)
+      ? Math.max(0, Math.min(100, Math.round(rawConsistency)))
+      : null;
+
+  return {
+    id: session.id,
+    user_id: userId,
+    track_id: session.trackId,
+    track_name: session.trackName,
+    session_label: session.sessionLabel ?? null,
+    source: session.source,
+    is_public: session.isPublic ?? true,
+    best_lap_ms: toPositiveIntOrNull(session.bestLapMs),
+    theoretical_best_ms: toPositiveIntOrNull(session.theoreticalBestMs),
+    consistency_score: consistencyScore,
+    lap_count: Math.max(0, Math.round(session.lapCount)),
+    valid_lap_count: Math.max(0, Math.round(session.validLapCount ?? session.lapCount)),
+    max_speed_kmh: Number.isFinite(session.maxSpeedKmh) ? session.maxSpeedKmh : 0,
+    max_lean_deg: Number.isFinite(session.maxLeanDeg) ? session.maxLeanDeg : 0,
+    progression: session.progression ?? null,
+    created_at: session.createdAtIso,
+  };
+}
+
+export function buildCloudLapPayloads(session: SavedSessionSummary, userId: string) {
+  return session.laps.map((lap) => ({
+    session_id: session.id,
+    user_id: userId,
+    track_id: session.trackId,
+    lap_number: Math.max(1, Math.round(lap.lapNumber)),
+    lap_time_ms: Math.max(1, Math.round(lap.lapTimeMs)),
+    valid: lap.valid !== false,
+    is_outlap: Boolean(lap.isOutlap),
+    sector_ms: Array.isArray(lap.sectorMs)
+      ? lap.sectorMs
+          .filter((s) => typeof s === 'number' && Number.isFinite(s))
+          .map((s) => Math.max(0, Math.round(s)))
+      : [],
+    max_speed_kmh: Number.isFinite(lap.maxSpeedKmh) ? lap.maxSpeedKmh : 0,
+    avg_speed_kmh: Number.isFinite(lap.avgSpeedKmh) ? lap.avgSpeedKmh : 0,
+    max_lean_left_deg: Number.isFinite(lap.maxLeanLeftDeg) ? lap.maxLeanLeftDeg : 0,
+    max_lean_right_deg: Number.isFinite(lap.maxLeanRightDeg) ? lap.maxLeanRightDeg : 0,
+    max_brake_g: Number.isFinite(lap.maxBrakeG) ? lap.maxBrakeG : 0,
+    max_accel_g: Number.isFinite(lap.maxAccelG) ? lap.maxAccelG : 0,
+    samples: compactReferenceTrace(lap.samples ?? []),
+  }));
+}
+
 export async function syncSessionToCloud(params: {
   session: SavedSessionSummary;
   userId: string;
@@ -240,54 +297,31 @@ export async function syncSessionToCloud(params: {
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: 'Supabase not configured' };
 
-  if (track) {
-    await ensureCloudTrackRow(track, userId);
-  }
+  const fallbackTrack: TrackDefinition = track ?? {
+    id: session.trackId,
+    name: session.trackName || session.trackId,
+    location: 'Synced Session Track',
+    mode: 'circuit',
+    category: 'custom',
+    lengthMeters: 0,
+    originLat: 0,
+    originLon: 0,
+    centerline: [],
+    gates: [],
+    isCustom: true,
+  };
+  await ensureCloudTrackRow(fallbackTrack, userId);
 
-  const { error: sessErr } = await client.from('sessions').upsert(
-    {
-      id: session.id,
-      user_id: userId,
-      track_id: session.trackId,
-      track_name: session.trackName,
-      session_label: session.sessionLabel ?? null,
-      source: session.source,
-      is_public: session.isPublic ?? true,
-      best_lap_ms: session.bestLapMs,
-      theoretical_best_ms: session.theoreticalBestMs ?? null,
-      consistency_score: session.consistencyScore ?? session.progression?.consistencyScore ?? null,
-      lap_count: session.lapCount,
-      valid_lap_count: session.validLapCount ?? session.lapCount,
-      max_speed_kmh: session.maxSpeedKmh,
-      max_lean_deg: session.maxLeanDeg,
-      progression: session.progression ?? null,
-      created_at: session.createdAtIso,
-    },
-    { onConflict: 'id' },
-  );
+  const { error: sessErr } = await client
+    .from('sessions')
+    .upsert(buildCloudSessionPayload(session, userId), { onConflict: 'id' });
 
   if (sessErr) {
     return { ok: false, error: sessErr.message };
   }
 
   if (session.laps.length > 0) {
-    const lapRows = session.laps.map((lap) => ({
-      session_id: session.id,
-      user_id: userId,
-      track_id: session.trackId,
-      lap_number: lap.lapNumber,
-      lap_time_ms: lap.lapTimeMs,
-      valid: lap.valid !== false,
-      is_outlap: Boolean(lap.isOutlap),
-      sector_ms: lap.sectorMs,
-      max_speed_kmh: lap.maxSpeedKmh,
-      avg_speed_kmh: lap.avgSpeedKmh,
-      max_lean_left_deg: lap.maxLeanLeftDeg,
-      max_lean_right_deg: lap.maxLeanRightDeg,
-      max_brake_g: lap.maxBrakeG,
-      max_accel_g: lap.maxAccelG,
-      samples: compactReferenceTrace(lap.samples ?? []),
-    }));
+    const lapRows = buildCloudLapPayloads(session, userId);
 
     const { error: lapsErr } = await client
       .from('laps')
