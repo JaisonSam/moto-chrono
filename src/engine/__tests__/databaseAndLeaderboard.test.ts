@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLocalDatabaseStats,
   MOTO_CHRONO_DB_NAME,
@@ -112,12 +112,23 @@ describe('Leaderboard ranking & database repository helpers', () => {
     expect(cmp.sectorDeltasMs.length).toBeGreaterThanOrEqual(3);
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('computes rank & local database statistics cleanly without cloud credentials', () => {
     const ranked = rankLeaderboardEntries([], null);
     expect(ranked).toEqual([]);
 
+    vi.stubEnv('VITE_SUPABASE_URL', '');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
     expect(getSupabaseConfig().source).toBe('unconfigured');
     expect(getCloudMode()).toBe('local_offline');
+
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://yflmgimhoedvssfuizid.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'sb_publishable_JqrEejyfYV0PF-0otKJG4w_CKZGMvmq');
+    expect(getSupabaseConfig().source).toBe('env');
+    expect(getCloudMode()).toBe('supabase');
 
     const stats = buildLocalDatabaseStats({
       engine: 'IndexedDB',

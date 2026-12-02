@@ -101,6 +101,12 @@ create index if not exists idx_sessions_user_created
 create index if not exists idx_sessions_track_public
   on public.sessions (track_id, is_public, best_lap_ms asc);
 
+create index if not exists idx_tracks_created_by
+  on public.tracks (created_by) where created_by is not null;
+
+create index if not exists idx_user_track_gates_track
+  on public.user_track_gates (track_id);
+
 -- 6. Online Track Leaderboard View (Fastest valid non-outlap per rider per track)
 create or replace view public.track_leaderboard
 with (security_invoker = true)
@@ -136,6 +142,7 @@ order by l.track_id, l.user_id, l.lap_time_ms asc, l.created_at asc;
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
@@ -143,13 +150,11 @@ begin
 end;
 $$;
 
-drop trigger if exists trg_profiles_updated_at on public.profiles;
-create trigger trg_profiles_updated_at
+create or replace trigger trg_profiles_updated_at
   before update on public.profiles
   for each row execute function public.set_updated_at();
 
-drop trigger if exists trg_user_track_gates_updated_at on public.user_track_gates;
-create trigger trg_user_track_gates_updated_at
+create or replace trigger trg_user_track_gates_updated_at
   before update on public.user_track_gates
   for each row execute function public.set_updated_at();
 
@@ -161,20 +166,29 @@ set search_path = public
 as $$
 declare
   base_handle text;
+  chosen_handle text;
   final_handle text;
 begin
+  chosen_handle := nullif(regexp_replace(coalesce(new.raw_user_meta_data->>'handle', ''), '[^a-zA-Z0-9_]', '', 'g'), '');
+  if chosen_handle is not null and (char_length(chosen_handle) < 2 or exists (select 1 from public.profiles where handle = chosen_handle)) then
+    chosen_handle := null;
+  end if;
+
   base_handle := coalesce(
-    nullif(regexp_replace(coalesce(new.raw_user_meta_data->>'handle', ''), '[^a-zA-Z0-9_]', '', 'g'), ''),
+    chosen_handle,
     nullif(regexp_replace(split_part(coalesce(new.email, 'rider'), '@', 1), '[^a-zA-Z0-9_]', '', 'g'), ''),
     'rider'
   );
-  final_handle := left(base_handle, 24) || '_' || left(replace(new.id::text, '-', ''), 6);
+  if char_length(base_handle) < 2 then
+    base_handle := 'rider';
+  end if;
+  final_handle := coalesce(chosen_handle, left(base_handle, 24) || '_' || left(replace(new.id::text, '-', ''), 6));
 
   insert into public.profiles (id, handle, display_name, bike_name)
   values (
     new.id,
-    coalesce(nullif(new.raw_user_meta_data->>'handle', ''), final_handle),
-    coalesce(new.raw_user_meta_data->>'display_name', split_part(coalesce(new.email, 'Rider'), '@', 1)),
+    final_handle,
+    coalesce(nullif(new.raw_user_meta_data->>'display_name', ''), split_part(coalesce(new.email, 'Rider'), '@', 1)),
     coalesce(new.raw_user_meta_data->>'bike_name', '')
   )
   on conflict (id) do nothing;
@@ -183,8 +197,7 @@ begin
 end;
 $$;
 
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
+create or replace trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
@@ -195,68 +208,82 @@ alter table public.user_track_gates enable row level security;
 alter table public.sessions enable row level security;
 alter table public.laps enable row level security;
 
--- Profiles: public read for rider comparisons; only owner can insert/update self
-drop policy if exists "Profiles are viewable by everyone" on public.profiles;
+-- Profiles: public read for rider comparisons; owner manages insert/update/delete
 create policy "Profiles are viewable by everyone"
   on public.profiles for select using (true);
 
-drop policy if exists "Users manage own profile" on public.profiles;
-create policy "Users manage own profile"
-  on public.profiles for all
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+create policy "Users insert own profile"
+  on public.profiles for insert
+  with check ((select auth.uid()) = id);
+
+create policy "Users update own profile"
+  on public.profiles for update
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+
+create policy "Users delete own profile"
+  on public.profiles for delete
+  using ((select auth.uid()) = id);
 
 -- Tracks: viewable by everyone; signed-in riders can register custom tracks
-drop policy if exists "Tracks are viewable by everyone" on public.tracks;
 create policy "Tracks are viewable by everyone"
   on public.tracks for select using (true);
 
-drop policy if exists "Authenticated users can insert tracks" on public.tracks;
 create policy "Authenticated users can insert tracks"
   on public.tracks for insert
-  with check (auth.uid() is not null);
+  with check ((select auth.uid()) is not null);
 
-drop policy if exists "Owners can update their custom tracks" on public.tracks;
 create policy "Owners can update their custom tracks"
   on public.tracks for update
-  using (auth.uid() = created_by and is_official = false)
-  with check (auth.uid() = created_by);
+  using ((select auth.uid()) = created_by and is_official = false)
+  with check ((select auth.uid()) = created_by);
 
 -- User custom gates: private to owner
-drop policy if exists "Users manage own track gates" on public.user_track_gates;
 create policy "Users manage own track gates"
   on public.user_track_gates for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
--- Sessions: owners manage everything; public sessions readable for online rider comparisons
-drop policy if exists "Public sessions and own sessions are readable" on public.sessions;
+-- Sessions: owners manage writes; public sessions readable for online rider comparisons
 create policy "Public sessions and own sessions are readable"
   on public.sessions for select
-  using (is_public = true or auth.uid() = user_id);
+  using (is_public = true or (select auth.uid()) = user_id);
 
-drop policy if exists "Users manage own sessions" on public.sessions;
-create policy "Users manage own sessions"
-  on public.sessions for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+create policy "Users insert own sessions"
+  on public.sessions for insert
+  with check ((select auth.uid()) = user_id);
+
+create policy "Users update own sessions"
+  on public.sessions for update
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy "Users delete own sessions"
+  on public.sessions for delete
+  using ((select auth.uid()) = user_id);
 
 -- Laps: readable if own lap or belongs to a public session; writable only by owner
-drop policy if exists "Public laps and own laps are readable" on public.laps;
 create policy "Public laps and own laps are readable"
   on public.laps for select
   using (
-    auth.uid() = user_id
+    (select auth.uid()) = user_id
     or exists (
       select 1 from public.sessions s
       where s.id = session_id and s.is_public = true
     )
   );
 
-drop policy if exists "Users manage own laps" on public.laps;
-create policy "Users manage own laps"
-  on public.laps for all
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+create policy "Users insert own laps"
+  on public.laps for insert
+  with check ((select auth.uid()) = user_id);
+
+create policy "Users update own laps"
+  on public.laps for update
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy "Users delete own laps"
+  on public.laps for delete
+  using ((select auth.uid()) = user_id);
 
 grant select on public.track_leaderboard to anon, authenticated;

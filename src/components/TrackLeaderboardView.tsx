@@ -205,6 +205,12 @@ export function TrackLeaderboardView({
               <strong className="text-white">Live Supabase Leaderboard:</strong> showing{' '}
               {rankedEntries.length} ranked riders from PostgreSQL (`track_leaderboard`).
             </span>
+          ) : cloudMode === 'supabase' ? (
+            <span>
+              <strong className="text-white">Supabase Live — First Lap Open for P1:</strong>{' '}
+              No online rider sessions synced for this track yet, so calibration preview
+              benchmarks are shown alongside your PB. Sign in &amp; sync a ride to claim P1.
+            </span>
           ) : (
             <span>
               <strong className="text-red-400">Preview Benchmarks + Local IndexedDB:</strong>{' '}

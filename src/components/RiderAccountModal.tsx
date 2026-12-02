@@ -232,6 +232,27 @@ export function RiderAccountModal({
               </div>
 
               <form onSubmit={(e) => void handleAuthSubmit(e)} className="space-y-2.5">
+                {authMode === 'signup' ? (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={32}
+                      value={handle}
+                      onChange={(e) => setHandle(e.target.value)}
+                      placeholder="Rider handle (e.g. jaison_r15)"
+                      className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={bikeName}
+                      onChange={(e) => setBikeName(e.target.value)}
+                      placeholder="Motorcycle (e.g. MiniGP 155)"
+                      className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-xs text-white placeholder-neutral-500 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input
                     type="email"

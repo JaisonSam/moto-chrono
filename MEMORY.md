@@ -47,7 +47,7 @@ A RaceChrono-inspired, mobile-first React + TypeScript + Vite PWA focused on **l
 
 5. **Database, Rider Accounts & Online Best-Timing Comparison**:
    - **Offline-First Local Storage (`src/db/indexedDb.ts`)**: Upgrades legacy 5 MB `localStorage` limits to **IndexedDB (`moto_chrono_db`)** across `sessions`, `custom_tracks`, `gate_overrides`, and `meta` stores with automatic legacy migration.
-   - **Supabase PostgreSQL + Auth + RLS (`supabase/migrations/001_initial_schema.sql`, `supabase/seed.sql`, `src/db/supabaseClient.ts`, `src/db/syncRepository.ts`)**: Production schema for `profiles`, `tracks`, `user_track_gates`, `sessions`, `laps`, and `track_leaderboard` SQL view with Row-Level Security and background cloud sync.
+   - **Live Supabase Project (`moto-chrono`, `yflmgimhoedvssfuizid`, `ap-south-1`)**: PostgreSQL schema (`supabase/migrations/001_initial_schema.sql`, `002_harden_handle_new_user.sql`) + 7 seeded official circuits (`supabase/seed.sql`), `track_leaderboard` SQL view (`security_invoker = true`), Auth user-to-profile trigger, and Row-Level Security (RLS) verified live with zero security advisor warnings; connected via `.env.local` and Vercel env vars (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
    - **Rider Account & Online Standings (`RiderAccountModal.tsx`, `TrackLeaderboardView.tsx`, `src/engine/leaderboard.ts`)**: Manage `@handle`/bike profiles, email sign-up/sign-in, pending session upload queue, GPS-verified filtering, and head-to-head rival lap/sector/`Vmax`/lean comparisons (`Rivals` tab).
 
 ### Code Map (for Manual Edits in VS Code)
